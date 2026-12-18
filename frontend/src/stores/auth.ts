@@ -1,0 +1,45 @@
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import type { AuthUser, AuthResponse } from '../types/auth'
+
+const TOKEN_KEY = 'access_token'
+const CURRENCY_KEY = 'currency_key'
+const USER_KEY = 'user_key'
+export const useAuthStore = defineStore('auth', () => {
+  const accessToken = ref(localStorage.getItem(TOKEN_KEY) || '')
+  const currencySymbol = ref(localStorage.getItem(CURRENCY_KEY) || '')
+  const user = ref(localStorage.getItem(USER_KEY) || '')
+
+  const isLoggedIn = computed(() => !!accessToken.value)
+
+  function setAuth(data: AuthResponse) {
+    if (!data?.access_token) {
+      console.error('setAuth: missing access_token')
+      return
+    }
+    accessToken.value = data.access_token
+    currencySymbol.value = data.currency_symbol
+    user.value = data.name
+    localStorage.setItem(TOKEN_KEY, data.access_token)
+    localStorage.setItem(CURRENCY_KEY,data.currency_symbol)
+    localStorage.setItem(USER_KEY,data.name)
+  }
+
+  function logout() {
+    accessToken.value = ''
+    currencySymbol.value = ''
+    user.value = ''
+    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(CURRENCY_KEY)
+    localStorage.removeItem(USER_KEY)
+  }
+
+  return {
+    accessToken,
+    currencySymbol,
+    user,
+    isLoggedIn,
+    setAuth,
+    logout,
+  }
+})

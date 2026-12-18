@@ -1,0 +1,78 @@
+@import url('https://fonts.googleapis.com/css2?family=Siemreap&display=swap');
+
+/* Classic compact enterprise look: navy, gray and white, flat, small radius. */
+:root {
+  --navy: #1f3556;
+  --navy-dark: #14243d;
+  --panel: #e9ecf0;
+  --bg: #d6dae0;
+  --border: #9aa3ad;
+  --border-light: #c3c9d1;
+  --text: #1b1f24;
+
+  --font-base: 'Siemreap', Tahoma, Verdana, 'Segoe UI', 'Noto Sans Khmer', sans-serif;
+
+  /* Element Plus overrides */
+  --el-font-family: var(--font-base);
+  --el-font-size-base: 13px;
+  --el-color-primary: #2d4a7c;
+  --el-border-radius-base: 2px;
+  --el-border-radius-small: 2px;
+  --el-table-header-bg-color: #e4e7eb;
+  --el-table-header-text-color: #1b1f24;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-base);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* Form controls don't inherit font by default */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+.el-loading-mask {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Boxed section with a navy title bar, used by every view. */
+.panel {
+  background: #fff;
+  border: 1px solid var(--border);
+}
+
+.panel__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 8px;
+  min-height: 28px;
+  background: var(--navy);
+  color: #fff;
+  font-weight: bold;
+}
+
+.panel__body {
+  padding: 10px;
+}

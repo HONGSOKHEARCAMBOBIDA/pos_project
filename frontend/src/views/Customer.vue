@@ -1,0 +1,207 @@
+<script setup lang="ts">
+import { ref, reactive, onMounted } from "vue";
+import { ElMessage, type FormInstance, type FormRules } from "element-plus";
+import AppTable from "../components/AppTable.vue";
+import AppButton from "../components/AppButton.vue";
+import AppDialog from "../components/AppDialog.vue";
+import AppInput from "../components/AppInput.vue";
+import { getCustomer, addCustomer, updateCustomer, getBranch } from "@/api/services";
+import { showError } from "@/composables/useErrorHandler";
+import type { Customer,CustomerForm, CustomerRequestCreate } from "@/types/customer";
+import { SelectOption } from "@/types/api.js";
+import { Branch } from "@/types/branch.js";
+import AppSelect from "@/components/AppSelect.vue";
+
+const columns = [
+  { prop: "name", label: "ឈ្មោះ", minWidth: 150 },
+  { prop: "phone", label: "លេខទូរស័ព្ទ", minWidth: 140, slot: "phone" },
+  { prop: "address", label: "អាសយដ្ឋាន", minWidth: 200, slot: "address" },
+  { prop: "branch_name", label: "សាខា", minWidth: 200,  },
+  { prop: "points", label: "ពិន្ទុ", width: 100, align: "center" },
+];
+
+const customers = ref<Customer[]>([]);
+const loading = ref(false);
+const total = ref(0);
+const page = ref(1);
+const pageSize = ref(10);
+const search = ref("");
+const branches = ref<SelectOption[]>([]);
+const branch_id = ref<number | null>(null);
+const fetchCustomers = async () => {
+  loading.value = true;
+  try {
+    const res = await getCustomer({
+      page: page.value,
+      page_size: pageSize.value,
+      name: search.value.trim() || undefined,
+      branch_id: branch_id.value,
+    });
+    customers.value = res.data.data ?? [];
+    total.value = res.data.pagination?.totalCount ?? 0;
+  } catch (e) {
+    showError(e);
+  } finally {
+    loading.value = false;
+  }
+};
+
+const onSearch = () => {
+  page.value = 1;
+  fetchCustomers();
+};
+
+const onReset = () => {
+  search.value = "";
+  branch_id.value = null;
+  onSearch();
+};
+
+const dialogVisible = ref(false);
+const submitting = ref(false);
+const editingId = ref<number | null>(null);
+const formRef = ref<FormInstance>();
+
+const emptyForm = (): CustomerForm => ({
+  name: "",
+  phone: "",
+  address: "",
+  branch_id: null,
+});
+
+const form = reactive<CustomerForm>(emptyForm());
+const rules: FormRules = {
+  name: [{ required: true, message: "សូមបញ្ចូលឈ្មោះ", trigger: "blur" }],
+  branch_id: [{ required: true, message: "សូមជ្រើសរើសសាខា", trigger: "change" }],
+};
+
+const openAdd = () => {
+  editingId.value = null;
+  Object.assign(form, emptyForm());
+  formRef.value?.clearValidate();
+  dialogVisible.value = true;
+};
+
+const openEdit = (row: Customer) => {
+  editingId.value = row.id;
+  Object.assign(form, {
+    name: row.name,
+    phone: row.phone ?? "",
+    address: row.address ?? "",
+    branch_id: row.branch_id,
+  });
+  formRef.value?.clearValidate();
+  dialogVisible.value = true;
+};
+
+const fetchBranch = async () => {
+  try {
+    const res = await getBranch();
+    branches.value = (res.data.data ?? []).map((r: Branch) => ({
+      label: r.name,
+      value: r.id,
+    }));
+  } catch (e) {
+    showError(e);
+  }
+};
+
+const submit = async () => {
+  if (!formRef.value) return;
+  const valid = await formRef.value.validate().catch(() => false);
+  if (!valid) return;
+
+  submitting.value = true;
+  try {
+    // Backend uses pointer fields: null/undefined = "don't change",
+    // "" = clear the value. So we always send strings.
+    const payload: CustomerRequestCreate = {
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      address: form.address.trim(),
+      branch_id: form.branch_id
+    };
+
+    if (editingId.value) {
+      await updateCustomer(editingId.value, payload);
+      ElMessage.success("បានកែប្រែដោយជោគជ័យ");
+    } else {
+      await addCustomer(payload);
+      ElMessage.success("បានបន្ថែមដោយជោគជ័យ");
+    }
+
+    dialogVisible.value = false;
+    await fetchCustomers();
+  } catch (e) {
+    showError(e);
+  } finally {
+    submitting.value = false;
+  }
+};
+
+onMounted(()=>{
+  fetchCustomers();
+  fetchBranch();
+});
+</script>
+
+<template>
+  <div class="panel">
+    <div class="panel__title">
+      <span>អតិថិជន</span>
+      <app-button icon="Plus" @click="openAdd">បន្ថែម</app-button>
+    </div>
+
+    <div class="panel__body">
+      <!-- Filter -->
+      <el-form inline @submit.prevent>
+        <app-input
+          v-model="search"
+          placeholder="ស្វែងរកតាមឈ្មោះ"
+          clearable
+          @enter="onSearch"
+        />
+        <app-select v-model="branch_id" :options="branches" placeholder="សាខា"></app-select>
+        <el-form-item>
+          <app-button type="primary" icon="Search" @click="onSearch">ស្វែងរក</app-button>
+          <app-button icon="RefreshLeft" @click="onReset">កំណត់ឡើងវិញ</app-button>
+        </el-form-item>
+      </el-form>
+
+      <!-- Table -->
+      <app-table
+        :data="customers"
+        :columns="columns"
+        :loading="loading"
+        :total="total"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        show-index
+        @page-change="fetchCustomers"
+      >
+        <template #phone="{ row }">{{ row.phone || "-" }}</template>
+        <template #address="{ row }">{{ row.address || "-" }}</template>
+
+        <template #actions="{ row }">
+          <app-button type="primary" icon="Edit" @click="openEdit(row as Customer)">កែប្រែ</app-button>
+        </template>
+      </app-table>
+    </div>
+
+    <!-- Add / Edit dialog -->
+    <app-dialog
+      v-model="dialogVisible"
+      :title="editingId ? 'កែប្រែអតិថិជន' : 'បន្ថែមអតិថិជន'"
+      :confirm-loading="submitting"
+      @confirm="submit"
+      @cancel="dialogVisible = false"
+    >
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
+        <app-input v-model="form.name" label="ឈ្មោះ" prop="name" />
+        <app-input v-model="form.phone" label="លេខទូរស័ព្ទ" prop="phone" />
+        <app-input v-model="form.address" label="អាសយដ្ឋាន" prop="address" />
+        <AppSelect v-model="form.branch_id" label="សាខា" prop="branch_id" placeholder="ជ្រើសរើសសាខា" :options="branches"></AppSelect>
+      </el-form>
+    </app-dialog>
+  </div>
+</template>

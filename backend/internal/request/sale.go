@@ -1,0 +1,30 @@
+package request
+
+import "scaffold/internal/models"
+
+type SaleItemCreate struct {
+	ProductID int     `json:"product_id" binding:"required"`
+	Qty       float64 `json:"qty" binding:"required,gt=0"`
+	Discount  float64 `json:"discount" binding:"gte=0"`
+}
+
+type PaymentCreate struct {
+	Method models.Method `json:"method" binding:"required,oneof=cash bank card"`
+	Amount float64       `json:"amount" binding:"required,gt=0"`
+}
+
+type SaleRequestCreate struct {
+	CustomerID *int             `json:"customer_id"`
+	Discount   float64          `json:"discount" binding:"gte=0"`
+	Items      []SaleItemCreate `json:"items" binding:"required,min=1,dive"`
+	Payments   []PaymentCreate  `json:"payments" binding:"dive"`
+}
+
+type SalePaymentCreate struct {
+	Method models.Method `json:"method" binding:"required,oneof=cash bank card"`
+	Amount float64       `json:"amount" binding:"required,gt=0"`
+}
+
+type SaleItemsAdd struct {
+	Items []SaleItemCreate `json:"items" binding:"required,min=1,dive"`
+}

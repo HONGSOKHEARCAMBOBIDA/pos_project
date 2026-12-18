@@ -1,0 +1,96 @@
+<script setup lang="ts">
+import { ref, reactive } from "vue";
+import { useRouter } from "vue-router";
+import { ElMessage, type FormInstance, type FormRules } from "element-plus";
+import axios from "axios";
+import { useAuthStore } from "@/stores/auth";
+import { login } from "../api/services";
+import AppButton from "../components/AppButton.vue";
+import AppInput from "../components/AppInput.vue";
+import type { LoginRequest } from "../types/auth";
+import AppCard from "../components/AppCard.vue";
+import { Eleme } from "@element-plus/icons-vue";
+import { showError } from "@/composables/useErrorHandler";
+const router = useRouter();
+const auth = useAuthStore();
+
+
+// Loading state
+const loading = ref<boolean>(false);
+
+// Form reference
+const formRef = ref<FormInstance>();
+
+// Form data
+const form = reactive<LoginRequest>({
+  username: "",
+  password_hash: "",
+});
+
+// Form validation rules
+const rules: FormRules<LoginRequest> = {
+  username: [
+    {
+      required: true,
+      message: "សូមបញ្ចូលលេខទូរសព្ទ",
+      trigger: "blur",
+    },
+  ],
+  password_hash: [
+    {
+      required: true,
+      message: "សូមបញ្ចូលពាក្យសម្ងាត់",
+      trigger: "blur",
+    },
+  ],
+};
+
+// Login function
+const handleLogin = async (): Promise<void> => {
+  if (!formRef.value) return;
+
+  try {
+    await formRef.value.validate();
+
+    loading.value = true;
+
+    const res = await login({
+      username: form.username,
+      password_hash: form.password_hash,
+    });
+    auth.setAuth(res.data.data)
+
+    await router.push("/sales");
+
+    ElMessage.success("ចូលប្រព័ន្ធបានជោគជ័យ");
+  } catch (error: unknown) {
+    showError(error)
+  } finally {
+    loading.value = false;
+  }
+};
+</script>
+
+<template>
+  <AppCard title="" shadow="never" :padding="24">
+    <el-form
+      ref="formRef"
+      :model="form"
+      :rules="rules"
+      @submit.prevent="handleLogin"
+    >
+      <AppInput v-model.trim="form.username" label="លេខទូរសព្ទ" prop="username" />
+
+      <AppInput
+        v-model="form.password_hash"
+        label="ពាក្យសម្ងាត់"
+        prop="password_hash"
+        type="password"
+      />
+
+      <AppButton  size="small" type="primary" dark :loading-icon="Eleme" :loading="loading" native-type="submit" block>
+        ចូលប្រព័ន្ធ
+      </AppButton>
+    </el-form>
+  </AppCard>
+</template>

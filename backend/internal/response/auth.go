@@ -1,0 +1,10 @@
+package response
+
+import "scaffold/internal/models/base"
+
+type Login struct {
+	base.ModelBaseID
+	base.ModelBaseName
+	AccessToken    string `json:"access_token"`
+	CurrencySymbol string `json:"currency_symbol"`
+}

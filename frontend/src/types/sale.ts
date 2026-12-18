@@ -1,0 +1,74 @@
+export type SaleStatus = "completed" | "void" | "pending";
+export type PayMethod = "cash" | "bank" | "card";
+export type Currency = "USD" | "KHR";
+import { PaginationFilter } from "./api";
+
+export interface SaleList {
+  id: number;
+  invoice_no: string;
+  sale_date: string;
+  customer_name: string | null;
+  cashier_name: string;
+  total: number;
+  paid_amount: number;
+  currency: Currency;
+  status: SaleStatus;
+}
+
+export interface SaleItem {
+  id: number;
+  product_id: number;
+  product_name: string;
+  qty: number;
+  unit_price: number;
+  discount: number;
+  line_total: number;
+}
+
+export interface SalePayment {
+  id: number;
+  method: PayMethod;
+  amount: number;
+  paid_at: string;
+}
+
+export interface SaleDetail extends SaleList {
+  subtotal: number;
+  discount: number;
+  tax: number;
+  change_amount: number;
+  exchange_rate: number;
+  items: SaleItem[];
+  payments: SalePayment[];
+}
+
+export interface SaleItemCreate {
+  product_id: number;
+  qty: number;
+  discount: number;
+}
+
+export interface PaymentCreate {
+  method: PayMethod;
+  amount: number;
+}
+
+export interface SaleRequestCreate {
+  customer_id: number | null;
+  discount: number;
+  items: SaleItemCreate[];
+  payments: PaymentCreate[];
+}
+
+
+export interface SaleFilter extends PaginationFilter {
+  invoice_no?: string
+  status?: string
+  date_from?: string
+  date_to?: string
+  branch_id?: number | null
+}
+
+export interface ItemAdd {
+  items: SaleItem
+}

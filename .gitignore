@@ -1,0 +1,39 @@
+
+# =========================
+# Secrets
+# =========================
+.env
+.env.*
+!.env.example
+
+# =========================
+# Backend (Go / Gin)
+# =========================
+backend/bin/
+backend/*.exe
+backend/*.test
+backend/*.out
+backend/tmp/
+backend/storage/
+backend/uploads/
+
+# =========================
+# Frontend (Vue / Vite)
+# =========================
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# =========================
+# Editors / IDE
+# =========================
+.idea/
+.vscode/
+
+# =========================
+# Operating System
+# =========================
+.DS_Store
+Thumbs.db

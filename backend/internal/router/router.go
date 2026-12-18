@@ -1,0 +1,79 @@
+// Package router creates the Gin engine and registers all routes.
+package router
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"scaffold/internal/config"
+	"scaffold/internal/handler"
+	"scaffold/internal/middleware"
+	"scaffold/internal/response"
+	"scaffold/internal/service"
+)
+
+// New builds the engine with middleware and routes.
+func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
+	r := gin.New()
+	_ = r.SetTrustedProxies(nil) // we are not behind a proxy; avoids a Gin warning
+
+	r.Use(
+		middleware.Logger(),
+		middleware.Recovery(),
+		middleware.CORS(cfg.FrontendOrigin),
+		middleware.SecurityHeaders(),
+	)
+
+	r.NoRoute(func(c *gin.Context) {
+		response.Error(c, http.StatusNotFound, "NOT_FOUND", "Route not found")
+	})
+	const storageDir = "./storage"
+	health := handler.NewHealthHandler(db)
+	authSvc := service.NewAuthService(db)
+	authHandler := handler.NewAuthHandler(authSvc)
+	userSvc := service.NewUserService(db)
+	userHandler := handler.NewUserHandler(userSvc)
+	categorySvc := service.NewCategoryService(db)
+	categoryHandler := handler.NewCategoryHandler(categorySvc)
+	productSvc := service.NewProductService(db)
+	productHandler := handler.NewProductHandler(productSvc, storageDir)
+	customerSvc := service.NewCustomerService(db)
+	customerHandler := handler.NewCustomerHandler(customerSvc)
+	saleSvc := service.NewSaleService(db)
+	saleHandler := handler.NewSaleHandler(saleSvc)
+	branchSvc := service.NewBranchService(db)
+	branchHandler := handler.NewBranchHandler(branchSvc)
+	v1 := r.Group("/api/v1")
+	v1.GET("/health", health.Check)
+	r.Static("/files", storageDir)
+	protected := v1.Group("")
+	protected.POST("login", authHandler.Login)
+	protected.Use(middleware.APIKeyAuth(cfg.APIKeySecret), middleware.AuthMiddleware(db))
+	{
+		protected.POST("add.user", userHandler.AddUser)
+		protected.PUT("update.user/:id", userHandler.UpdateUser)
+		protected.GET("view.user", userHandler.GetUser)
+		protected.GET("view.role", userHandler.GetRole)
+		protected.POST("add.category", categoryHandler.AddCategory)
+		protected.PUT("update.category/:id", categoryHandler.UpdateCategory)
+		protected.GET("view.category", categoryHandler.GetCategory)
+		protected.POST("add.product", productHandler.AddProduct)
+		protected.PUT("update.product/:id", productHandler.Update)
+		protected.GET("view.product", productHandler.GetProduct)
+		protected.POST("add.customer", customerHandler.AddCustomer)
+		protected.PUT("update.customer/:id", customerHandler.UpdateCustomer)
+		protected.GET("view.customer", customerHandler.GetCustomer)
+		protected.GET("sales", saleHandler.GetSales)
+		protected.GET("sales/:id", saleHandler.GetSale)
+		protected.POST("sales", saleHandler.CreateSale)
+		protected.POST("sales/:id/payments", saleHandler.AddPayment)
+		protected.PUT("sales/:id/void", saleHandler.VoidSale)
+		protected.POST("sales/:id/items", saleHandler.AddItems)
+		protected.POST("branch", branchHandler.AddBranch)
+		protected.PUT("branch/:id", branchHandler.UpdateBranch)
+		protected.GET("branch", branchHandler.GetBranch)
+	}
+	return r
+}
