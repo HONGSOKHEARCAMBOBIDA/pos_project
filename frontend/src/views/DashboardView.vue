@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useAppStore } from '@/stores/app'
 import Branch from './Branch.vue'
+import Setting from './Setting.vue'
 interface Row {
   item: string
   value: string
@@ -42,4 +43,5 @@ const rows = computed<Row[]>(() => {
     </div>
   </section>
   <branch></branch>
+  <setting></setting>
 </template>

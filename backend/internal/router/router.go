@@ -45,6 +45,8 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	saleHandler := handler.NewSaleHandler(saleSvc)
 	branchSvc := service.NewBranchService(db)
 	branchHandler := handler.NewBranchHandler(branchSvc)
+	settingSvc := service.NewSettingService(db)
+	settingHandler := handler.NewSettingHandler(settingSvc)
 	v1 := r.Group("/api/v1")
 	v1.GET("/health", health.Check)
 	r.Static("/files", storageDir)
@@ -74,6 +76,9 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		protected.POST("branch", branchHandler.AddBranch)
 		protected.PUT("branch/:id", branchHandler.UpdateBranch)
 		protected.GET("branch", branchHandler.GetBranch)
+		protected.POST("setting", settingHandler.AddSetting)
+		protected.PUT("setting/:id", settingHandler.UpdateSetting)
+		protected.GET("setting", settingHandler.GetSetting)
 	}
 	return r
 }

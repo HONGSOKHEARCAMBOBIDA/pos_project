@@ -20,7 +20,7 @@ async function handleLogout() {
       <RouterLink to="/customer" class="side__item">អតិថិជន</RouterLink>
       <RouterLink to="/user" class="side__item">អ្នកប្រើប្រាស់</RouterLink>
       <RouterLink to="/about" class="side__item">អំពីយើង</RouterLink>
-      <RouterLink to="/" class="side__item">ផ្ទាំងគ្រប់គ្រង</RouterLink>
+      <RouterLink to="/" class="side__item">ការកំណត់</RouterLink>
       <!-- Add new menu items here. -->
     </div>
 
