@@ -116,6 +116,15 @@ const openEdit = (row: Setting) => {
   nextTick(() => formRef.value?.clearValidate());
 };
 
+const openCopy = (row: Setting) => {
+  form.key = row.key;
+  form.value = row.value ?? "";
+  form.group = row.group;
+  form.branch_id = row.branch_id;
+  dialogVisible.value = true;
+  nextTick(() => formRef.value?.clearValidate());
+};
+
 const submit = async () => {
   if (!formRef.value) return;
   const valid = await formRef.value.validate().catch(() => false);
@@ -189,6 +198,12 @@ onMounted(() => {
         @page-change="fetchSettings"
       >
         <template #actions="{ row }">
+          <app-button
+            type="primary"
+            icon="CopyDocument"
+            @click="openCopy(row as Setting)"
+            >ចម្លង</app-button
+          >
           <app-button
             type="primary"
             icon="Edit"

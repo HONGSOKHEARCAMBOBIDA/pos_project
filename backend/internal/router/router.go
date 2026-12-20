@@ -4,14 +4,15 @@ package router
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
-
 	"scaffold/internal/config"
 	"scaffold/internal/handler"
 	"scaffold/internal/middleware"
 	"scaffold/internal/response"
 	"scaffold/internal/service"
+
+	"github.com/danielkov/gin-helmet/ginhelmet"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // New builds the engine with middleware and routes.
@@ -23,8 +24,9 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		middleware.Logger(),
 		middleware.Recovery(),
 		middleware.CORS(cfg.FrontendOrigin),
-		middleware.SecurityHeaders(),
+		// middleware.SecurityHeaders(),
 	)
+	r.Use(ginhelmet.Default())
 
 	r.NoRoute(func(c *gin.Context) {
 		response.Error(c, http.StatusNotFound, "NOT_FOUND", "Route not found")

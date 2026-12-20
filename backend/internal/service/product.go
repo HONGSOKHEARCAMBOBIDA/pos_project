@@ -119,7 +119,7 @@ func (s *productservice) GetProduct(ctx context.Context, pf request.Pagination, 
 	base := s.db.WithContext(ctx).Table("products p").
 		Joins("LEFT JOIN branches b ON b.id = p.branch_id").
 		Joins("LEFT JOIN categories c ON c.id = p.category_id").
-		Joins("LEFT JOIN settings s ON s.key =?", "currency_symbol")
+		Joins("LEFT JOIN settings s ON s.key =? AND s.branch_id =?", "currency_symbol", branchID)
 	switch roleLevel {
 	case models.LevelAdmin:
 		if v := ft["branch_id"]; v != "" {

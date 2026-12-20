@@ -139,7 +139,7 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 			}
 		}
 
-		currency, err := utils.GetSetting(s.db, "currency_symbol")
+		currency, err := utils.GetSettingValue(ctx, s.db, "currency_symbol", branchID)
 		if err != nil {
 			return err
 		}
@@ -361,6 +361,8 @@ func (s *saleservice) GetSale(ctx context.Context, id int) (*response.SaleDetail
 	if res.RowsAffected == 0 {
 		return nil, gorm.ErrRecordNotFound
 	}
+
+	detail.SaleDate = utils.FormatDate(detail.SaleDate)
 
 	if err := s.db.WithContext(ctx).Table("sale_items si").
 		Select("si.id, si.product_id, p.name AS product_name, si.qty, si.unit_price, si.discount, si.line_total").
