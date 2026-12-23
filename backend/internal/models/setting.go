@@ -9,3 +9,10 @@ type Setting struct {
 	Group string  `gorm:"column:group;type:varchar(100);not null" json:"group"`
 	base.ModelBaseBranchID
 }
+
+type StockMode string
+
+const (
+	StockDisabled StockMode = "DISABLED"
+	StockTracking StockMode = "TRACKING"
+)

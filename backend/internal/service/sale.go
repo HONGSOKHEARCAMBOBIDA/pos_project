@@ -25,14 +25,9 @@ var (
 	ErrCustomerRequired  = errors.New("customer is required for unpaid sale")
 	ErrSaleNotPending    = errors.New("sale is not pending")
 	ErrSaleAlreadyVoid   = errors.New("sale already void")
+	ErrInvalidStockMode  = errors.New("invalid stock mode")
+	ErrInvalidQuantity   = errors.New("quantity must be greater than zero")
 )
-
-type SaleFilter struct {
-	InvoiceNo string
-	Status    string
-	DateFrom  string // YYYY-MM-DD
-	DateTo    string // YYYY-MM-DD
-}
 
 type SaleService interface {
 	GetSales(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleList, *models.PaginationMetadata, error)
@@ -75,7 +70,13 @@ func removePoints(tx *gorm.DB, customerID *int, pts int) error {
 		Update("points", gorm.Expr("GREATEST(COALESCE(points, 0) - ?, 0)", pts)).Error
 }
 
-func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, input request.SaleRequestCreate) (int, error) {
+func (s *saleservice) CreateSale(
+	ctx context.Context,
+	userID int,
+	branchID int,
+	input request.SaleRequestCreate,
+) (int, error) {
+
 	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
 	defer cancel()
 
@@ -84,31 +85,101 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 	}
 
 	var saleID int
+
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		ids := make([]int, 0, len(input.Items))
-		for _, it := range input.Items {
-			ids = append(ids, it.ProductID)
-		}
-		var products []models.Product
-		if err := tx.Where("id IN ?", ids).Find(&products).Error; err != nil {
+		currency, err := utils.GetSettingValue(ctx, tx, "currency_symbol", branchID)
+		if err != nil {
 			return err
 		}
+
+		stockMode, err := utils.GetSettingValue(ctx, tx, "stock_mode", branchID)
+		if err != nil {
+			return err
+		}
+		if stockMode == "" {
+			stockMode = string(models.StockDisabled)
+		}
+
+		switch models.StockMode(stockMode) {
+		case models.StockDisabled,
+			models.StockTracking:
+		default:
+			return ErrInvalidStockMode
+		}
+
+		ids := make([]int, 0, len(input.Items))
+
+		quantities := make(map[int]float64)
+
+		for _, it := range input.Items {
+
+			if it.Qty <= 0 {
+				return ErrInvalidQuantity
+			}
+
+			ids = append(ids, it.ProductID)
+
+			quantities[it.ProductID] += it.Qty
+		}
+
+		var products []models.Product
+
+		query := tx.
+			Where("id IN ?", ids).
+			Order("id ASC")
+		if stockMode != string(models.StockDisabled) {
+			query = query.Clauses(
+				clause.Locking{Strength: "UPDATE"},
+			)
+		}
+
+		if err := query.Find(&products).Error; err != nil {
+			return err
+		}
+
 		pm := make(map[int]models.Product, len(products))
+
 		for _, p := range products {
 			pm[p.ID] = p
 		}
+
+		if len(pm) != len(quantities) {
+			return ErrProductNotFound
+		}
+
+		if stockMode == string(models.StockTracking) {
+
+			for productID, qty := range quantities {
+
+				p := pm[productID]
+
+				if p.StockQty < qty {
+					return ErrInsufficientStock
+				}
+			}
+		}
+
 		var subtotal float64
+
 		items := make([]models.SaleItem, 0, len(input.Items))
+
 		for _, it := range input.Items {
+
 			p, ok := pm[it.ProductID]
 			if !ok {
 				return ErrProductNotFound
 			}
-			line := round2(it.Qty*p.SalePrice - it.Discount)
+
+			line := round2(
+				it.Qty*p.SalePrice - it.Discount,
+			)
+
 			if line < 0 {
 				line = 0
 			}
+
 			subtotal += line
+
 			items = append(items, models.SaleItem{
 				ProductID: it.ProductID,
 				Qty:       it.Qty,
@@ -117,62 +188,94 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 				LineTotal: line,
 			})
 		}
+
 		subtotal = round2(subtotal)
+
 		total := round2(subtotal - input.Discount)
+
 		if total < 0 {
 			return ErrInvalidTotal
 		}
+
 		var paid float64
+
 		for _, p := range input.Payments {
 			paid += p.Amount
 		}
+
 		paid = round2(paid)
 
 		status := models.StatusSaleCOMPLETED
+
 		change := 0.0
+
 		if paid >= total {
+
 			change = round2(paid - total)
+
 		} else {
+
 			status = models.StatusSalePENDING
+
 			if input.CustomerID == nil {
 				return ErrCustomerRequired
 			}
 		}
 
-		currency, err := utils.GetSettingValue(ctx, s.db, "currency_symbol", branchID)
-		if err != nil {
-			return err
+		sale := models.Sale{
+			InvoiceNo:    newInvoiceNo(),
+			CustomerID:   input.CustomerID,
+			UserID:       userID,
+			SaleDate:     utils.DateTime(),
+			Subtotal:     subtotal,
+			Discount:     input.Discount,
+			Tax:          0,
+			Total:        total,
+			PaidAmount:   paid,
+			ChangeAmount: change,
+			Currency:     models.Currency(currency),
+			Status:       status,
+			ModelBaseBranchID: base.ModelBaseBranchID{
+				BranchID: branchID,
+			},
 		}
 
-		sale := models.Sale{
-			InvoiceNo:         newInvoiceNo(),
-			CustomerID:        input.CustomerID,
-			UserID:            userID,
-			SaleDate:          utils.DateTime(),
-			Subtotal:          subtotal,
-			Discount:          input.Discount,
-			Tax:               0,
-			Total:             total,
-			PaidAmount:        paid,
-			ChangeAmount:      change,
-			Currency:          models.Currency(currency),
-			Status:            status,
-			ModelBaseBranchID: base.ModelBaseBranchID{BranchID: branchID},
-		}
 		if err := tx.Create(&sale).Error; err != nil {
 			return err
 		}
+
 		saleID = sale.ID
+
 		for i := range items {
 			items[i].SaleID = sale.ID
 		}
+
 		if err := tx.Create(&items).Error; err != nil {
 			return err
 		}
 
+		if stockMode != string(models.StockDisabled) {
+
+			for productID, qty := range quantities {
+
+				if err := tx.Model(&models.Product{}).
+					Where("id = ?", productID).
+					Update(
+						"stock_qty",
+						gorm.Expr("stock_qty - ?", qty),
+					).Error; err != nil {
+
+					return err
+				}
+			}
+		}
+
 		if len(input.Payments) > 0 {
+
 			pays := make([]models.Payment, 0, len(input.Payments))
+
 			for _, p := range input.Payments {
+
 				pays = append(pays, models.Payment{
 					SaleID: uint(sale.ID),
 					Method: p.Method,
@@ -180,19 +283,28 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 					PaidAt: utils.DateTime(),
 				})
 			}
+
 			if err := tx.Create(&pays).Error; err != nil {
 				return err
 			}
 		}
 
 		if status == models.StatusSaleCOMPLETED {
-			return addPoints(tx, input.CustomerID, pointsFor(total))
+
+			return addPoints(
+				tx,
+				input.CustomerID,
+				pointsFor(total),
+			)
 		}
+
 		return nil
 	})
+
 	if err != nil {
 		return 0, err
 	}
+
 	return saleID, nil
 }
 
