@@ -27,6 +27,14 @@ var (
 	ErrSaleAlreadyVoid   = errors.New("sale already void")
 	ErrInvalidStockMode  = errors.New("invalid stock mode")
 	ErrInvalidQuantity   = errors.New("quantity must be greater than zero")
+	ErrInvalidAmount     = errors.New("payment amount must be greater than zero")
+)
+
+const (
+	refSale     = "sale"
+	refSaleVoid = "sale_void"
+	refPurchase = "purchase"
+	refAdjust   = "adjustment"
 )
 
 type SaleService interface {
@@ -70,13 +78,66 @@ func removePoints(tx *gorm.DB, customerID *int, pts int) error {
 		Update("points", gorm.Expr("GREATEST(COALESCE(points, 0) - ?, 0)", pts)).Error
 }
 
-func (s *saleservice) CreateSale(
-	ctx context.Context,
-	userID int,
-	branchID int,
-	input request.SaleRequestCreate,
-) (int, error) {
+/* ---------------- stock helpers ---------------- */
 
+func isTracking(ctx context.Context, tx *gorm.DB, branchID int) (bool, error) {
+	mode, err := utils.GetSettingValue(ctx, tx, "stock_mode", branchID)
+	if err != nil {
+		return false, err
+	}
+	switch models.StockMode(mode) {
+	case models.StockTracking:
+		return true, nil
+	case models.StockDisabled, "":
+		return false, nil
+	}
+	return false, ErrInvalidStockMode
+}
+
+// lockProducts loads and locks the branch's products, always in id order.
+func lockProducts(tx *gorm.DB, branchID int, ids []int) (map[int]models.Product, error) {
+	var products []models.Product
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id IN ? AND branch_id = ?", ids, branchID).
+		Order("id ASC").Find(&products).Error
+	if err != nil {
+		return nil, err
+	}
+	pm := make(map[int]models.Product, len(products))
+	for _, p := range products {
+		pm[p.ID] = p
+	}
+	for _, id := range ids {
+		if _, ok := pm[id]; !ok {
+			return nil, ErrProductNotFound
+		}
+	}
+	return pm, nil
+}
+
+// moveStock changes stock and writes the history row. delta is + for in, - for out.
+// Call it inside a transaction.
+func moveStock(tx *gorm.DB, productID int, delta float64, kind models.TypeStockMovement, refType string, refID *int) error {
+	if err := tx.Model(&models.Product{}).Where("id = ?", productID).
+		Update("stock_qty", gorm.Expr("stock_qty + ?", delta)).Error; err != nil {
+		return err
+	}
+	qty := math.Abs(delta)
+	if kind == models.TypeStockMovementADJUST {
+		qty = delta // keep the sign for adjustments
+	}
+	return tx.Create(&models.StockMovement{
+		ProductID:     productID,
+		Type:          kind,
+		ReferenceType: &refType,
+		Qty:           qty,
+		ReferenceID:   refID,
+	}).Error
+}
+
+/* ---------------- create ---------------- */
+
+func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, input request.SaleRequestCreate) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
 	defer cancel()
 
@@ -91,95 +152,40 @@ func (s *saleservice) CreateSale(
 		if err != nil {
 			return err
 		}
-
-		stockMode, err := utils.GetSettingValue(ctx, tx, "stock_mode", branchID)
+		tracking, err := isTracking(ctx, tx, branchID)
 		if err != nil {
 			return err
 		}
-		if stockMode == "" {
-			stockMode = string(models.StockDisabled)
-		}
-
-		switch models.StockMode(stockMode) {
-		case models.StockDisabled,
-			models.StockTracking:
-		default:
-			return ErrInvalidStockMode
-		}
 
 		ids := make([]int, 0, len(input.Items))
-
 		quantities := make(map[int]float64)
-
 		for _, it := range input.Items {
-
 			if it.Qty <= 0 {
 				return ErrInvalidQuantity
 			}
-
 			ids = append(ids, it.ProductID)
-
 			quantities[it.ProductID] += it.Qty
 		}
 
-		var products []models.Product
-
-		query := tx.
-			Where("id IN ?", ids).
-			Order("id ASC")
-		if stockMode != string(models.StockDisabled) {
-			query = query.Clauses(
-				clause.Locking{Strength: "UPDATE"},
-			)
-		}
-
-		if err := query.Find(&products).Error; err != nil {
+		pm, err := lockProducts(tx, branchID, ids)
+		if err != nil {
 			return err
 		}
 
-		pm := make(map[int]models.Product, len(products))
-
-		for _, p := range products {
-			pm[p.ID] = p
-		}
-
-		if len(pm) != len(quantities) {
-			return ErrProductNotFound
-		}
-
-		if stockMode == string(models.StockTracking) {
-
+		if tracking {
 			for productID, qty := range quantities {
-
-				p := pm[productID]
-
-				if p.StockQty < qty {
+				if pm[productID].StockQty < qty {
 					return ErrInsufficientStock
 				}
 			}
 		}
 
 		var subtotal float64
-
 		items := make([]models.SaleItem, 0, len(input.Items))
-
 		for _, it := range input.Items {
-
-			p, ok := pm[it.ProductID]
-			if !ok {
-				return ErrProductNotFound
-			}
-
-			line := round2(
-				it.Qty*p.SalePrice - it.Discount,
-			)
-
-			if line < 0 {
-				line = 0
-			}
-
+			p := pm[it.ProductID]
+			line := math.Max(round2(it.Qty*p.SalePrice-it.Discount), 0)
 			subtotal += line
-
 			items = append(items, models.SaleItem{
 				ProductID: it.ProductID,
 				Qty:       it.Qty,
@@ -188,35 +194,25 @@ func (s *saleservice) CreateSale(
 				LineTotal: line,
 			})
 		}
-
 		subtotal = round2(subtotal)
 
 		total := round2(subtotal - input.Discount)
-
 		if total < 0 {
 			return ErrInvalidTotal
 		}
 
 		var paid float64
-
 		for _, p := range input.Payments {
 			paid += p.Amount
 		}
-
 		paid = round2(paid)
 
 		status := models.StatusSaleCOMPLETED
-
 		change := 0.0
-
 		if paid >= total {
-
 			change = round2(paid - total)
-
 		} else {
-
 			status = models.StatusSalePENDING
-
 			if input.CustomerID == nil {
 				return ErrCustomerRequired
 			}
@@ -239,43 +235,29 @@ func (s *saleservice) CreateSale(
 				BranchID: branchID,
 			},
 		}
-
 		if err := tx.Create(&sale).Error; err != nil {
 			return err
 		}
-
 		saleID = sale.ID
 
 		for i := range items {
 			items[i].SaleID = sale.ID
 		}
-
 		if err := tx.Create(&items).Error; err != nil {
 			return err
 		}
 
-		if stockMode != string(models.StockDisabled) {
-
+		if tracking {
 			for productID, qty := range quantities {
-
-				if err := tx.Model(&models.Product{}).
-					Where("id = ?", productID).
-					Update(
-						"stock_qty",
-						gorm.Expr("stock_qty - ?", qty),
-					).Error; err != nil {
-
+				if err := moveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &saleID); err != nil {
 					return err
 				}
 			}
 		}
 
 		if len(input.Payments) > 0 {
-
 			pays := make([]models.Payment, 0, len(input.Payments))
-
 			for _, p := range input.Payments {
-
 				pays = append(pays, models.Payment{
 					SaleID: uint(sale.ID),
 					Method: p.Method,
@@ -283,28 +265,20 @@ func (s *saleservice) CreateSale(
 					PaidAt: utils.DateTime(),
 				})
 			}
-
 			if err := tx.Create(&pays).Error; err != nil {
 				return err
 			}
 		}
 
 		if status == models.StatusSaleCOMPLETED {
-
-			return addPoints(
-				tx,
-				input.CustomerID,
-				pointsFor(total),
-			)
+			return addPoints(tx, input.CustomerID, pointsFor(total))
 		}
-
 		return nil
 	})
 
 	if err != nil {
 		return 0, err
 	}
-
 	return saleID, nil
 }
 
@@ -313,6 +287,10 @@ func (s *saleservice) CreateSale(
 func (s *saleservice) AddPayment(ctx context.Context, saleID int, input request.SalePaymentCreate) error {
 	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
 	defer cancel()
+
+	if input.Amount <= 0 {
+		return ErrInvalidAmount
+	}
 
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var sale models.Sale
@@ -365,16 +343,27 @@ func (s *saleservice) VoidSale(ctx context.Context, saleID int) error {
 			return ErrSaleAlreadyVoid
 		}
 
-		var items []models.SaleItem
-		if err := tx.Where("sale_id = ?", sale.ID).Find(&items).Error; err != nil {
+		// return only the stock this sale really took
+		var moves []models.StockMovement
+		if err := tx.Where("reference_type = ? AND reference_id = ? AND type = ?",
+			refSale, sale.ID, models.TypeStockMovementOUT).Find(&moves).Error; err != nil {
 			return err
 		}
-		// for _, it := range items {
-		// 	if err := tx.Model(&models.Product{}).Where("id = ?", it.ProductID).
-		// 		Update("stock_qty", gorm.Expr("stock_qty + ?", it.Qty)).Error; err != nil {
-		// 		return err
-		// 	}
-		// }
+		if len(moves) > 0 {
+			ids := make([]int, 0, len(moves))
+			for _, m := range moves {
+				ids = append(ids, m.ProductID)
+			}
+			if _, err := lockProducts(tx, sale.BranchID, ids); err != nil {
+				return err
+			}
+			for _, m := range moves {
+				if err := moveStock(tx, m.ProductID, m.Qty, models.TypeStockMovementIN, refSaleVoid, &sale.ID); err != nil {
+					return err
+				}
+			}
+		}
+
 		if sale.Status == models.StatusSaleCOMPLETED {
 			if err := removePoints(tx, sale.CustomerID, pointsFor(sale.Total)); err != nil {
 				return err
@@ -395,7 +384,7 @@ func (s *saleservice) GetSales(ctx context.Context, pf request.Pagination, ft ma
 	var total int64
 	offset := (pf.Page - 1) * pf.PageSize
 
-	base := s.db.WithContext(ctx).Table("sales s").
+	q := s.db.WithContext(ctx).Table("sales s").
 		Joins("LEFT JOIN branches b ON b.id = s.branch_id").
 		Joins("LEFT JOIN customers c ON c.id = s.customer_id").
 		Joins("LEFT JOIN users u ON u.id = s.user_id")
@@ -403,46 +392,36 @@ func (s *saleservice) GetSales(ctx context.Context, pf request.Pagination, ft ma
 	switch roleLevel {
 	case models.LevelAdmin:
 		if v := ft["branch_id"]; v != "" {
-			base = base.Where("s.branch_id =?", v)
+			q = q.Where("s.branch_id = ?", v)
 		}
 	case models.LevelManager, models.LevelCashier:
-		base = base.Where("s.branch_id =?", branchID)
+		q = q.Where("s.branch_id = ?", branchID)
 	default:
 		return nil, nil, errors.New("forbidden")
 	}
-
 	if v := ft["invoice_no"]; v != "" {
-		base = base.Where("s.invoice_no LIKE ?", "%"+v+"%")
+		q = q.Where("s.invoice_no LIKE ?", "%"+v+"%")
 	}
-
 	if v := ft["status"]; v != "" {
-		base = base.Where("s.status =?", v)
+		q = q.Where("s.status = ?", v)
 	}
-
 	if v := ft["date_from"]; v != "" {
-		base = base.Where("s.sale_date >= ?", v)
+		q = q.Where("s.sale_date >= ?", v)
 	}
-
 	if v := ft["date_to"]; v != "" {
-		base = base.Where("s.sale_date <= ?", v)
+		q = q.Where("s.sale_date <= ?", v)
 	}
 
-	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+	if err := q.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, nil, err
 	}
-
-	err := base.Session(&gorm.Session{}).Select(`
-			s.id, s.invoice_no, 
-			s.sale_date, s.total, 
-			s.paid_amount, 
-			s.currency, 
-			s.status,
-			c.name AS customer_name,
-			u.name AS cashier_name,
-			b.id AS branch_id,
-			b.name AS branch_name
-			
-			`).Order("s.id DESC").Offset(offset).Limit(pf.PageSize).Scan(&data).Error
+	err := q.Session(&gorm.Session{}).Select(`
+		s.id, s.invoice_no, s.sale_date, s.total, s.paid_amount, s.currency, s.status,
+		c.name AS customer_name,
+		u.name AS cashier_name,
+		b.id AS branch_id,
+		b.name AS branch_name`).
+		Order("s.id DESC").Offset(offset).Limit(pf.PageSize).Scan(&data).Error
 	if err != nil {
 		return nil, nil, err
 	}
@@ -473,7 +452,6 @@ func (s *saleservice) GetSale(ctx context.Context, id int) (*response.SaleDetail
 	if res.RowsAffected == 0 {
 		return nil, gorm.ErrRecordNotFound
 	}
-
 	detail.SaleDate = utils.FormatDate(detail.SaleDate)
 
 	if err := s.db.WithContext(ctx).Table("sale_items si").
@@ -490,13 +468,13 @@ func (s *saleservice) GetSale(ctx context.Context, id int) (*response.SaleDetail
 		Scan(&detail.Payments).Error; err != nil {
 		return nil, err
 	}
-
 	for i := range detail.Payments {
 		detail.Payments[i].PaidAt = utils.FormatDate(detail.Payments[i].PaidAt)
 	}
-
 	return &detail, nil
 }
+
+/* ---------------- add items to pending sale ---------------- */
 
 func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.SaleItemsAdd) error {
 	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
@@ -516,18 +494,33 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 			return ErrSaleNotPending
 		}
 
-		// load products
 		ids := make([]int, 0, len(input.Items))
+		quantities := make(map[int]float64)
 		for _, it := range input.Items {
+			if it.Qty <= 0 {
+				return ErrInvalidQuantity
+			}
 			ids = append(ids, it.ProductID)
+			quantities[it.ProductID] += it.Qty
 		}
-		var products []models.Product
-		if err := tx.Where("id IN ?", ids).Find(&products).Error; err != nil {
+
+		tracking, err := isTracking(ctx, tx, sale.BranchID)
+		if err != nil {
 			return err
 		}
-		pm := make(map[int]models.Product, len(products))
-		for _, p := range products {
-			pm[p.ID] = p
+		pm, err := lockProducts(tx, sale.BranchID, ids)
+		if err != nil {
+			return err
+		}
+		if tracking {
+			for productID, qty := range quantities {
+				if pm[productID].StockQty < qty {
+					return ErrInsufficientStock
+				}
+				if err := moveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &sale.ID); err != nil {
+					return err
+				}
+			}
 		}
 
 		// existing lines, keyed by product (so "another coffee" merges into the same line)
@@ -541,10 +534,6 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 		}
 
 		for _, it := range input.Items {
-			p, ok := pm[it.ProductID]
-			if !ok {
-				return ErrProductNotFound
-			}
 			if line, found := lines[it.ProductID]; found {
 				// keep the ORIGINAL unit price of the existing line
 				line.Qty += it.Qty
@@ -555,6 +544,7 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 				}
 				continue
 			}
+			p := pm[it.ProductID]
 			line := &models.SaleItem{
 				SaleID:    sale.ID,
 				ProductID: it.ProductID,
@@ -578,7 +568,6 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 		if total < 0 {
 			return ErrInvalidTotal
 		}
-
 		return tx.Model(&models.Sale{}).Where("id = ?", sale.ID).
 			Updates(map[string]interface{}{"subtotal": subtotal, "total": total}).Error
 	})

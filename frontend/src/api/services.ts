@@ -8,6 +8,8 @@ import { CustomerFilter, CustomerRequestCreate, CustomerRequestUpdate } from "@/
 import type { SaleList, SaleDetail, SaleRequestCreate, PaymentCreate, SaleFilter, ItemAdd } from "@/types/sale";
 import { Branch, BranchRequestCreate, BranchRequestUpdate } from "@/types/branch";
 import { SettingFilter, SettingRequestCreate, SettingRequestUpdate } from "@/types/setting";
+import { SupplierFilter, SupplierRequestCreate, SupplierRequestUpdate } from "@/types/supplier";
+import type { PurchaseFilter, PurchaseRequestCreate, StockMovementFilter } from "@/types/purchase"
 const toFormData = (data: Record<string, any>) => {
   const fd = new FormData();
   Object.entries(data).forEach(([k, v]) => {
@@ -56,3 +58,17 @@ export const getBranch = () => api.get<ApiResponse<Branch[]>>("branch")
 export const addSetting = (data: SettingRequestCreate) => api.post("setting", data)
 export const updateSetting = (id: number, data: SettingRequestUpdate) => api.put(`setting/${id}`, data)
 export const getSetting = (params: SettingFilter) => api.get("setting", { params })
+
+export const addSupplier = (data: SupplierRequestCreate) => api.post('supplier', data)
+export const updateSupplier = (id: number, data: SupplierRequestUpdate) => api.put(`supplier/${id}`, data)
+export const getSupplier = (params: SupplierFilter) => api.get('supplier', { params })
+
+export const getPurchases = (params: PurchaseFilter) => api.get('purchase', { params })
+export const getPurchase = (id: number) => api.get(`purchase/${id}`)
+export const addPurchase = (data: PurchaseRequestCreate, branch_id: number) =>
+  api.post('purchase', data, { params: { branch_id } })
+export const voidPurchase = (id: number) => api.put(`purchase/${id}/void`)
+
+export const getStockMovements = (params: StockMovementFilter) => api.get('stock-movement', { params })
+export const adjustStock = (data: { product_id: number; counted_qty: number }, branch_id: number) =>
+  api.post('stock/adjust', data, { params: { branch_id } })

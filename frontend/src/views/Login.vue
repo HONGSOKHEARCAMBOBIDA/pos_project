@@ -79,7 +79,7 @@ const handleLogin = async (): Promise<void> => {
       :rules="rules"
       @submit.prevent="handleLogin"
     >
-      <AppInput v-model.trim="form.username" label="លេខទូរសព្ទ" prop="username" />
+      <AppInput v-model.trim="form.username" label="ឈ្មោះចូលប្រព័ន្ធ" prop="username" />
 
       <AppInput
         v-model="form.password_hash"

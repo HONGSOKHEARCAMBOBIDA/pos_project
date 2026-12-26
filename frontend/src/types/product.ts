@@ -1,9 +1,9 @@
 import { PaginationFilter } from "./api";
 
 export interface ProductFilter extends PaginationFilter {
-  name?: string
-  branch_id?: number | null
-  category_id?: number | null
+  name?: string;
+  branch_id?: number | null;
+  category_id?: number | null;
 }
 
 export interface Product {
@@ -17,11 +17,11 @@ export interface Product {
   stock_qty: number;
   min_stock: number;
   image: string | null;
-  currency_symbol: string 
-  branch_id: number
-  branch_name: string
+  currency_symbol: string;
+  branch_id: number;
+  branch_name: string;
+  unit?: string;
 }
-
 
 export interface ProductRequestCreate {
   name: string;
@@ -32,7 +32,7 @@ export interface ProductRequestCreate {
   stock_qty: number;
   min_stock: number;
   image?: File | null;
-  branch_id: number | null ;
+  branch_id: number | null;
 }
 
 export interface ProductRequestUpdate {
@@ -45,5 +45,5 @@ export interface ProductRequestUpdate {
   min_stock?: number;
   image?: File | null;
   remove_image?: boolean;
-  branch_id: number | null ;
+  branch_id: number | null;
 }

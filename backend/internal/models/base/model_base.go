@@ -15,3 +15,7 @@ type ModelBaseActive struct {
 type ModelBaseBranchID struct {
 	BranchID int `json:"branch_id" form:"branch_id" gorm:"column:branch_id"`
 }
+
+type ModelBaseBranchName struct {
+	BranchName string `json:"branch_name" gorm:"column:branch_name"`
+}

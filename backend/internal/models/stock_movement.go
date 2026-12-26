@@ -12,9 +12,9 @@ const (
 
 type StockMovement struct {
 	base.ModelBaseID
-	ProductID    int               `gorm:"column:product_id;not null;index:idx_stock_product" json:"product_id"`
-	Type         TypeStockMovement `gorm:"column:type;type:enum('in','out','adjust');not null" json:"type"`
-	QtyrenceType *string           `gorm:"column:reference_type;type:varchar(30)" json:"reference_type"`
-	Refer        float64           `gorm:"column:qty;type:decimal(12,2);not null" json:"qty"`
-	RefeenceID   *int              `gorm:"column:reference_id" json:"reference_id"`
+	ProductID     int               `gorm:"column:product_id;not null;index:idx_stock_product" json:"product_id"`
+	Type          TypeStockMovement `gorm:"column:type;type:enum('in','out','adjust');not null" json:"type"`
+	ReferenceType *string           `gorm:"column:reference_type;type:varchar(30)" json:"reference_type"`
+	Qty           float64           `gorm:"column:qty;type:decimal(12,2);not null" json:"qty"`
+	ReferenceID   *int              `gorm:"column:reference_id" json:"reference_id"`
 }
