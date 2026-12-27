@@ -11,6 +11,7 @@ type ProductRequestCreate struct {
 	StockQty   float64 `json:"stock_qty" form:"stock_qty"`
 	MinStock   float64 `json:"min_stock" form:"min_stock"`
 	Image      *string `json:"-" form:"-"`
+	BaseUnitID int     `json:"base_unit_id" form:"base_unit_id"`
 	base.ModelBaseBranchID
 }
 
@@ -23,5 +24,6 @@ type ProductRequestUpdate struct {
 	StockQty   *float64 `json:"stock_qty" form:"stock_qty"`
 	MinStock   *float64 `json:"min_stock" form:"min_stock"`
 	Image      *string  `json:"-" form:"-"`
+	BaseUnitID *int     `json:"base_unit_id" form:"base_unit_id"`
 	*base.ModelBaseBranchID
 }

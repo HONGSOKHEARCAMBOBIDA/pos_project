@@ -38,22 +38,22 @@ func (s *stockservice) AdjustStock(ctx context.Context, branchID int, input requ
 	}
 
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		tracking, err := isTracking(ctx, tx, branchID)
+		tracking, err := utils.IsTracking(ctx, tx, branchID)
 		if err != nil {
 			return err
 		}
 		if !tracking {
 			return ErrStockDisabled
 		}
-		pm, err := lockProducts(tx, branchID, []int{input.ProductID})
+		pm, err := utils.LockProducts(tx, branchID, []int{input.ProductID})
 		if err != nil {
 			return err
 		}
-		delta := round2(*input.CountedQty - pm[input.ProductID].StockQty)
+		delta := utils.Round2(*input.CountedQty - pm[input.ProductID].StockQty)
 		if delta == 0 {
 			return nil
 		}
-		return moveStock(tx, input.ProductID, delta, models.TypeStockMovementADJUST, refAdjust, nil)
+		return utils.MoveStock(tx, input.ProductID, delta, models.TypeStockMovementADJUST, refAdjust, nil)
 	})
 }
 

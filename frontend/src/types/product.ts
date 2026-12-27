@@ -20,7 +20,8 @@ export interface Product {
   currency_symbol: string;
   branch_id: number;
   branch_name: string;
-  unit?: string;
+  base_unit_id: number;
+  base_unit_name: string;
 }
 
 export interface ProductRequestCreate {
@@ -33,6 +34,7 @@ export interface ProductRequestCreate {
   min_stock: number;
   image?: File | null;
   branch_id: number | null;
+  base_unit_id: number | null;
 }
 
 export interface ProductRequestUpdate {
@@ -46,4 +48,5 @@ export interface ProductRequestUpdate {
   image?: File | null;
   remove_image?: boolean;
   branch_id: number | null;
+  base_unit_id: number | null;
 }

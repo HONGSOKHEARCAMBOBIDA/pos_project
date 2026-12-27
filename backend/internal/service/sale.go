@@ -3,15 +3,12 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
-	"math/rand"
 	"scaffold/internal/models"
 	"scaffold/internal/models/base"
 	"scaffold/internal/request"
 	"scaffold/internal/response"
 	"scaffold/internal/utils"
-	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -54,12 +51,6 @@ func NewSaleService(db *gorm.DB) SaleService {
 	return &saleservice{db: db}
 }
 
-func round2(v float64) float64 { return math.Round(v*100) / 100 }
-
-func newInvoiceNo() string {
-	return fmt.Sprintf("INV-%s-%03d", time.Now().Format("20060102150405"), rand.Intn(1000))
-}
-
 func pointsFor(total float64) int { return int(total) }
 
 func addPoints(tx *gorm.DB, customerID *int, pts int) error {
@@ -76,63 +67,6 @@ func removePoints(tx *gorm.DB, customerID *int, pts int) error {
 	}
 	return tx.Model(&models.Customer{}).Where("id = ?", *customerID).
 		Update("points", gorm.Expr("GREATEST(COALESCE(points, 0) - ?, 0)", pts)).Error
-}
-
-/* ---------------- stock helpers ---------------- */
-
-func isTracking(ctx context.Context, tx *gorm.DB, branchID int) (bool, error) {
-	mode, err := utils.GetSettingValue(ctx, tx, "stock_mode", branchID)
-	if err != nil {
-		return false, err
-	}
-	switch models.StockMode(mode) {
-	case models.StockTracking:
-		return true, nil
-	case models.StockDisabled, "":
-		return false, nil
-	}
-	return false, ErrInvalidStockMode
-}
-
-// lockProducts loads and locks the branch's products, always in id order.
-func lockProducts(tx *gorm.DB, branchID int, ids []int) (map[int]models.Product, error) {
-	var products []models.Product
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("id IN ? AND branch_id = ?", ids, branchID).
-		Order("id ASC").Find(&products).Error
-	if err != nil {
-		return nil, err
-	}
-	pm := make(map[int]models.Product, len(products))
-	for _, p := range products {
-		pm[p.ID] = p
-	}
-	for _, id := range ids {
-		if _, ok := pm[id]; !ok {
-			return nil, ErrProductNotFound
-		}
-	}
-	return pm, nil
-}
-
-// moveStock changes stock and writes the history row. delta is + for in, - for out.
-// Call it inside a transaction.
-func moveStock(tx *gorm.DB, productID int, delta float64, kind models.TypeStockMovement, refType string, refID *int) error {
-	if err := tx.Model(&models.Product{}).Where("id = ?", productID).
-		Update("stock_qty", gorm.Expr("stock_qty + ?", delta)).Error; err != nil {
-		return err
-	}
-	qty := math.Abs(delta)
-	if kind == models.TypeStockMovementADJUST {
-		qty = delta // keep the sign for adjustments
-	}
-	return tx.Create(&models.StockMovement{
-		ProductID:     productID,
-		Type:          kind,
-		ReferenceType: &refType,
-		Qty:           qty,
-		ReferenceID:   refID,
-	}).Error
 }
 
 /* ---------------- create ---------------- */
@@ -152,7 +86,7 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 		if err != nil {
 			return err
 		}
-		tracking, err := isTracking(ctx, tx, branchID)
+		tracking, err := utils.IsTracking(ctx, tx, branchID)
 		if err != nil {
 			return err
 		}
@@ -167,7 +101,7 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 			quantities[it.ProductID] += it.Qty
 		}
 
-		pm, err := lockProducts(tx, branchID, ids)
+		pm, err := utils.LockProducts(tx, branchID, ids)
 		if err != nil {
 			return err
 		}
@@ -184,7 +118,7 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 		items := make([]models.SaleItem, 0, len(input.Items))
 		for _, it := range input.Items {
 			p := pm[it.ProductID]
-			line := math.Max(round2(it.Qty*p.SalePrice-it.Discount), 0)
+			line := math.Max(utils.Round2(it.Qty*p.SalePrice-it.Discount), 0)
 			subtotal += line
 			items = append(items, models.SaleItem{
 				ProductID: it.ProductID,
@@ -194,9 +128,9 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 				LineTotal: line,
 			})
 		}
-		subtotal = round2(subtotal)
+		subtotal = utils.Round2(subtotal)
 
-		total := round2(subtotal - input.Discount)
+		total := utils.Round2(subtotal - input.Discount)
 		if total < 0 {
 			return ErrInvalidTotal
 		}
@@ -205,12 +139,12 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 		for _, p := range input.Payments {
 			paid += p.Amount
 		}
-		paid = round2(paid)
+		paid = utils.Round2(paid)
 
 		status := models.StatusSaleCOMPLETED
 		change := 0.0
 		if paid >= total {
-			change = round2(paid - total)
+			change = utils.Round2(paid - total)
 		} else {
 			status = models.StatusSalePENDING
 			if input.CustomerID == nil {
@@ -219,7 +153,7 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 		}
 
 		sale := models.Sale{
-			InvoiceNo:    newInvoiceNo(),
+			InvoiceNo:    utils.NewInvoiceNo(),
 			CustomerID:   input.CustomerID,
 			UserID:       userID,
 			SaleDate:     utils.DateTime(),
@@ -249,7 +183,7 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 
 		if tracking {
 			for productID, qty := range quantities {
-				if err := moveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &saleID); err != nil {
+				if err := utils.MoveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &saleID); err != nil {
 					return err
 				}
 			}
@@ -311,12 +245,12 @@ func (s *saleservice) AddPayment(ctx context.Context, saleID int, input request.
 			return err
 		}
 
-		paid := round2(sale.PaidAmount + input.Amount)
+		paid := utils.Round2(sale.PaidAmount + input.Amount)
 		updates := map[string]interface{}{"paid_amount": paid}
 		completed := paid >= sale.Total
 		if completed {
 			updates["status"] = models.StatusSaleCOMPLETED
-			updates["change_amount"] = round2(paid - sale.Total)
+			updates["change_amount"] = utils.Round2(paid - sale.Total)
 		}
 		if err := tx.Model(&models.Sale{}).Where("id = ?", sale.ID).Updates(updates).Error; err != nil {
 			return err
@@ -354,11 +288,11 @@ func (s *saleservice) VoidSale(ctx context.Context, saleID int) error {
 			for _, m := range moves {
 				ids = append(ids, m.ProductID)
 			}
-			if _, err := lockProducts(tx, sale.BranchID, ids); err != nil {
+			if _, err := utils.LockProducts(tx, sale.BranchID, ids); err != nil {
 				return err
 			}
 			for _, m := range moves {
-				if err := moveStock(tx, m.ProductID, m.Qty, models.TypeStockMovementIN, refSaleVoid, &sale.ID); err != nil {
+				if err := utils.MoveStock(tx, m.ProductID, m.Qty, models.TypeStockMovementIN, refSaleVoid, &sale.ID); err != nil {
 					return err
 				}
 			}
@@ -504,11 +438,11 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 			quantities[it.ProductID] += it.Qty
 		}
 
-		tracking, err := isTracking(ctx, tx, sale.BranchID)
+		tracking, err := utils.IsTracking(ctx, tx, sale.BranchID)
 		if err != nil {
 			return err
 		}
-		pm, err := lockProducts(tx, sale.BranchID, ids)
+		pm, err := utils.LockProducts(tx, sale.BranchID, ids)
 		if err != nil {
 			return err
 		}
@@ -517,7 +451,7 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 				if pm[productID].StockQty < qty {
 					return ErrInsufficientStock
 				}
-				if err := moveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &sale.ID); err != nil {
+				if err := utils.MoveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &sale.ID); err != nil {
 					return err
 				}
 			}
@@ -538,7 +472,7 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 				// keep the ORIGINAL unit price of the existing line
 				line.Qty += it.Qty
 				line.Discount += it.Discount
-				line.LineTotal = math.Max(round2(line.Qty*line.UnitPrice-line.Discount), 0)
+				line.LineTotal = math.Max(utils.Round2(line.Qty*line.UnitPrice-line.Discount), 0)
 				if err := tx.Save(line).Error; err != nil {
 					return err
 				}
@@ -551,7 +485,7 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 				Qty:       it.Qty,
 				UnitPrice: p.SalePrice,
 				Discount:  it.Discount,
-				LineTotal: math.Max(round2(it.Qty*p.SalePrice-it.Discount), 0),
+				LineTotal: math.Max(utils.Round2(it.Qty*p.SalePrice-it.Discount), 0),
 			}
 			if err := tx.Create(line).Error; err != nil {
 				return err
@@ -563,8 +497,8 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 		for _, l := range lines {
 			subtotal += l.LineTotal
 		}
-		subtotal = round2(subtotal)
-		total := round2(subtotal - sale.Discount)
+		subtotal = utils.Round2(subtotal)
+		total := utils.Round2(subtotal - sale.Discount)
 		if total < 0 {
 			return ErrInvalidTotal
 		}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, onBeforeUnmount,watch } from "vue";
+import { ref, reactive, onMounted, onBeforeUnmount, watch } from "vue";
 import {
   ElMessage,
   type FormInstance,
@@ -16,6 +16,7 @@ import {
   updateProduct,
   getCategry,
   getBranch,
+  getUnit,
 } from "@/api/services";
 import type { Product } from "@/types/product";
 import type { SelectOption } from "@/types/api.js";
@@ -23,15 +24,32 @@ import { showError } from "@/composables/useErrorHandler";
 import { currencyLabel } from "@/composables/currency.js";
 import { Branch } from "@/types/branch.js";
 import AppSelect from "@/components/AppSelect.vue";
+import { useRouter } from "vue-router";
 // adjust to your static file route, e.g. r.Static("/storage", "./storage")
+
 const FILE_BASE = import.meta.env.VITE_FILE_BASE_URL ?? "/files";
 const imageUrl = (rel: string | null) => (rel ? `${FILE_BASE}/${rel}` : "");
 const category_id = ref<number | null>(null);
+const router = useRouter();
+
+const openUnit = (row: Product) => {
+  router.push({
+    name: "ProductUnit",
+    params: { id: row.id },
+    query: {
+      name: row.name,
+      base_unit_id: row.base_unit_id,
+      base_unit_name: row.base_unit_name,
+    },
+  });
+};
+
 const columns = [
   { prop: "image", label: "រូបភាព", slot: "image", width: 90, align: "center" },
   { prop: "name", label: "ឈ្មោះ", minWidth: 160 },
   { prop: "barcode", label: "បារកូដ", minWidth: 130 },
   { prop: "cateogry_name", label: "ប្រភេទ", minWidth: 120 },
+  { prop: "base_unit_name", label: "ឯកតា(គោល)", minWidth: 120 },
   {
     prop: "cost_price",
     label: "តម្លៃដើម",
@@ -56,6 +74,7 @@ const columns = [
   { prop: "branch_name", label: "សាខា", width: 110, align: "center" },
 ];
 
+const units = ref<SelectOption[]>([]);
 const products = ref<Product[]>([]);
 const categories = ref<SelectOption[]>([]);
 const loading = ref(false);
@@ -86,11 +105,11 @@ const fetchProducts = async () => {
       page_size: pageSize.value,
       name: search.value.trim() || undefined,
       branch_id: branch_id.value,
-      category_id: category_id.value
+      category_id: category_id.value,
     });
     products.value = res.data.data ?? [];
     total.value = res.data.pagination?.totalCount ?? 0;
-    console.log(products.value)
+    console.log(products.value);
   } catch (e) {
     showError(e);
   } finally {
@@ -101,7 +120,19 @@ const fetchProducts = async () => {
 const fetchCategories = async () => {
   try {
     const res = await getCategry();
-    categories.value = (res.data.data ?? []).map((c:any) => ({
+    categories.value = (res.data.data ?? []).map((c: any) => ({
+      label: c.name,
+      value: c.id,
+    }));
+  } catch (e) {
+    showError(e);
+  }
+};
+
+const fetchUnit = async () => {
+  try {
+    const res = await getUnit();
+    units.value = (res.data.data ?? []).map((c: any) => ({
       label: c.name,
       value: c.id,
     }));
@@ -116,8 +147,8 @@ const onSearch = () => {
 };
 
 const onReset = () => {
-  branch_id.value = null
-  category_id.value = null
+  branch_id.value = null;
+  category_id.value = null;
   search.value = "";
   onSearch();
 };
@@ -137,6 +168,7 @@ const form = reactive({
   stock_qty: 0,
   min_stock: 0,
   branch_id: null,
+  base_unit_id: null,
 });
 
 // image state
@@ -167,6 +199,7 @@ const resetForm = () => {
     stock_qty: 0,
     min_stock: 0,
     branch_id: null,
+    base_unit_id: null,
   });
   clearPreview();
   imageFile.value = null;
@@ -192,6 +225,7 @@ const openEdit = (row: Product) => {
     stock_qty: row.stock_qty,
     min_stock: row.min_stock,
     branch_id: row.branch_id,
+    base_unit_id: row.base_unit_id,
   });
   currentImage.value = row.image;
   dialogVisible.value = true;
@@ -238,6 +272,7 @@ const submit = async () => {
       min_stock: form.min_stock,
       image: imageFile.value,
       branch_id: form.branch_id,
+      base_unit_id: form.base_unit_id,
     };
 
     if (editingId.value) {
@@ -263,6 +298,7 @@ const submit = async () => {
 onMounted(() => {
   fetchBranch();
   fetchCategories();
+  fetchUnit();
   fetchProducts();
 });
 
@@ -351,8 +387,12 @@ onBeforeUnmount(clearPreview);
             type="primary"
             icon="Edit"
             @click="openEdit(row as Product)"
-            >កែប្រែ</app-button
           >
+            កែប្រែ
+          </app-button>
+          <app-button style="background-color: green;color: white;" icon="Box" @click="openUnit(row as Product)">
+            ឯកតា
+          </app-button>
         </template>
       </app-table>
     </div>
@@ -396,7 +436,14 @@ onBeforeUnmount(clearPreview);
           :options="categories"
           clearable
         />
-
+        <app-select
+          v-model="form.base_unit_id"
+          label="ឯកតា(គោល)"
+          prop="category_id"
+          placeholder="ជ្រើសរើសឯកតា(គោល)"
+          :options="units"
+          clearable
+        />
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="តម្លៃដើម" prop="cost_price">

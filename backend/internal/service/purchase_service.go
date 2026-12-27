@@ -61,7 +61,7 @@ func (s *purchaseservice) CreatePurchase(ctx context.Context, branchID int, inpu
 		}
 		ids = append(ids, it.ProductID)
 		quantities[it.ProductID] += it.Qty
-		total += round2(it.Qty * it.CostPrice)
+		total += utils.Round2(it.Qty * it.CostPrice)
 	}
 
 	var purchaseID int
@@ -76,18 +76,18 @@ func (s *purchaseservice) CreatePurchase(ctx context.Context, branchID int, inpu
 			return ErrSupplierNotFound
 		}
 
-		tracking, err := isTracking(ctx, tx, branchID)
+		tracking, err := utils.IsTracking(ctx, tx, branchID)
 		if err != nil {
 			return err
 		}
-		if _, err := lockProducts(tx, branchID, ids); err != nil {
+		if _, err := utils.LockProducts(tx, branchID, ids); err != nil {
 			return err
 		}
 
 		purchase := models.Purchase{
 			SupplierID:        input.SupplierID,
 			PurchaseDate:      input.PurchaseDate,
-			Total:             round2(total),
+			Total:             utils.Round2(total),
 			ModelBaseBranchID: base.ModelBaseBranchID{BranchID: branchID},
 		}
 		if err := tx.Create(&purchase).Error; err != nil {
@@ -120,7 +120,7 @@ func (s *purchaseservice) CreatePurchase(ctx context.Context, branchID int, inpu
 			return nil
 		}
 		for productID, qty := range quantities {
-			if err := moveStock(tx, productID, qty, models.TypeStockMovementIN, refPurchase, &purchaseID); err != nil {
+			if err := utils.MoveStock(tx, productID, qty, models.TypeStockMovementIN, refPurchase, &purchaseID); err != nil {
 				return err
 			}
 		}
@@ -236,7 +236,7 @@ func (s *purchaseservice) VoidPurchase(ctx context.Context, id int, roleLevel in
 		for _, it := range items {
 			ids = append(ids, int(it.ProductID))
 		}
-		pm, err := lockProducts(tx, purchase.BranchID, ids)
+		pm, err := utils.LockProducts(tx, purchase.BranchID, ids)
 		if err != nil {
 			return err
 		}
@@ -252,7 +252,7 @@ func (s *purchaseservice) VoidPurchase(ctx context.Context, id int, roleLevel in
 			if pm[m.ProductID].StockQty < m.Qty {
 				return ErrStockAlreadyUsed
 			}
-			if err := moveStock(tx, m.ProductID, -m.Qty, models.TypeStockMovementOUT, refPurchaseVoid, &purchase.ID); err != nil {
+			if err := utils.MoveStock(tx, m.ProductID, -m.Qty, models.TypeStockMovementOUT, refPurchaseVoid, &purchase.ID); err != nil {
 				return err
 			}
 		}

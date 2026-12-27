@@ -15,5 +15,7 @@ type Product struct {
 	Image          *string `json:"image" gorm:"column:image"`
 	CurrencySymbol string  `json:"currency_symbol" gorm:"column:currency_symbol"`
 	BranchName     string  `json:"branch_name" gorm:"column:branch_name"`
+	BaseUnitID     int     `json:"base_unit_id" gorm:"column:base_unit_id"`
+	BaseUnitName   string  `json:"base_unit_name" gorm:"column:base_unit_name"`
 	base.ModelBaseBranchID
 }

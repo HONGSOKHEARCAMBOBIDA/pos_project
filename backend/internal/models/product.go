@@ -12,5 +12,6 @@ type Product struct {
 	StockQty   float64 `json:"stock_qty" gorm:"type:decimal(12,2);not null;default:0.00"`
 	MinStock   float64 `json:"min_stock" gorm:"type:decimal(12,2);not null;default:0.00"`
 	Image      *string `json:"image" gorm:"type:varchar(255)"`
+	BaseUnitID int     `json:"base_unit_id" gorm:"column:base_unit_id"`
 	base.ModelBaseBranchID
 }

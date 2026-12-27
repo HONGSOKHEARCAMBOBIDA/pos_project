@@ -53,6 +53,8 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	supplierHandler := handler.NewSupplierHandler(supplierSvc)
 	purchaseHandler := handler.NewPurchaseHandler(service.NewPurchaseService(db))
 	stockHandler := handler.NewStockHandler(service.NewStockService(db))
+	unitHandler := handler.NewUnitHandler(service.NewUnitService(db))
+	productunitHandler := handler.NewProductUnitHandler(service.NewProductUnitService(db))
 	v1 := r.Group("/api/v1")
 	v1.GET("/health", health.Check)
 	r.Static("/files", storageDir)
@@ -94,6 +96,10 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		protected.PUT("/purchase/:id/void", purchaseHandler.VoidPurchase)
 		protected.GET("/stock-movement", stockHandler.GetMovements)
 		protected.POST("/stock/adjust", stockHandler.AdjustStock)
+		protected.GET("unit", unitHandler.GetUnit)
+		protected.POST("product.unit", productunitHandler.AddProductUnit)
+		protected.GET("product.unit/:id", productunitHandler.GetProductUnit)
+		protected.PUT("product.unit/:id", productunitHandler.UpdateProductUnit)
 	}
 	return r
 }

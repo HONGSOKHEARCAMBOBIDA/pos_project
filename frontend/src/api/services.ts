@@ -10,6 +10,8 @@ import { Branch, BranchRequestCreate, BranchRequestUpdate } from "@/types/branch
 import { SettingFilter, SettingRequestCreate, SettingRequestUpdate } from "@/types/setting";
 import { SupplierFilter, SupplierRequestCreate, SupplierRequestUpdate } from "@/types/supplier";
 import type { PurchaseFilter, PurchaseRequestCreate, StockMovementFilter } from "@/types/purchase"
+import { Unit } from "@/types/unit";
+import { ProductUnitRequestCreate, ProductUnitRequestUpdate, ProductUnitResponse } from "@/types/product_unit";
 const toFormData = (data: Record<string, any>) => {
   const fd = new FormData();
   Object.entries(data).forEach(([k, v]) => {
@@ -72,3 +74,9 @@ export const voidPurchase = (id: number) => api.put(`purchase/${id}/void`)
 export const getStockMovements = (params: StockMovementFilter) => api.get('stock-movement', { params })
 export const adjustStock = (data: { product_id: number; counted_qty: number }, branch_id: number) =>
   api.post('stock/adjust', data, { params: { branch_id } })
+
+export const getUnit = () => api.get<ApiResponse<Unit[]>>('unit')
+
+export const getProductUnit = (id: number) => api.get<ApiResponse<ProductUnitResponse[]>>(`product.unit/${id}`)
+export const addProductUnit = (data: ProductUnitRequestCreate) => api.post("product.unit", data)
+export const updateProductUnit = (id: number, data: ProductUnitRequestUpdate) => api.put(`product.unit/${id}`, data)

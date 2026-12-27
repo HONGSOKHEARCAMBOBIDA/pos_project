@@ -39,6 +39,7 @@ func (s *productservice) AddProduct(ctx context.Context, input request.ProductRe
 			MinStock:          input.MinStock,
 			Image:             input.Image,
 			ModelBaseBranchID: input.ModelBaseBranchID,
+			BaseUnitID:        input.BaseUnitID,
 		}
 		if err := tx.Create(&newdata).Error; err != nil {
 			return err
@@ -86,6 +87,9 @@ func (s *productservice) UpdateProduct(ctx context.Context, id int, input reques
 		if input.ModelBaseBranchID != nil {
 			updates["branch_id"] = input.ModelBaseBranchID.BranchID
 		}
+		if input.BaseUnitID != nil {
+			updates["base_unit_id"] = *input.BaseUnitID
+		}
 
 		if input.Image != nil {
 			if p.Image != nil {
@@ -119,7 +123,8 @@ func (s *productservice) GetProduct(ctx context.Context, pf request.Pagination, 
 	base := s.db.WithContext(ctx).Table("products p").
 		Joins("LEFT JOIN branches b ON b.id = p.branch_id").
 		Joins("LEFT JOIN categories c ON c.id = p.category_id").
-		Joins("LEFT JOIN settings s ON s.key =? AND s.branch_id =?", "currency_symbol", branchID)
+		Joins("LEFT JOIN settings s ON s.key =? AND s.branch_id =?", "currency_symbol", branchID).
+		Joins("LEFT JOIN units u ON u.id = p.base_unit_id")
 	switch roleLevel {
 	case models.LevelAdmin:
 		if v := ft["branch_id"]; v != "" {
@@ -155,7 +160,9 @@ func (s *productservice) GetProduct(ctx context.Context, pf request.Pagination, 
 		p.image AS image,
 		s.value AS currency_symbol,
 		b.id AS branch_id,
-		b.name AS branch_name
+		b.name AS branch_name,
+		p.base_unit_id AS base_unit_id,
+		u.name AS base_unit_name
 	`).Order("c.id DESC").Offset(offset).Limit(pf.PageSize).Scan(&data).Error
 	if err != nil {
 		return nil, nil, err
