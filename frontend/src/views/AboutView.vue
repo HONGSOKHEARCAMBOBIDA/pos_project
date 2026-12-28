@@ -1,5 +1,7 @@
 
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth';
+const auth = useAuthStore();
 const stack = [
   {
     part: 'Frontend',
@@ -25,7 +27,7 @@ const stack = [
     <div class="panel__body">
       <p>
         This POS (Point of Sale) system is designed and developed
-        by <strong>HONG SOKHEAR</strong> to help businesses manage
+        by <strong>{{ auth.user }}</strong> to help businesses manage
         their daily operations efficiently.
       </p>
 
@@ -43,7 +45,7 @@ const stack = [
       </el-table>
 
       <div class="developer">
-        Developed by <strong>HONG SOKHEAR</strong>
+        Developed by <strong>{{ auth.user }}</strong>
       </div>
     </div>
   </section>

@@ -17,4 +17,6 @@ type StockMovement struct {
 	ReferenceType *string           `gorm:"column:reference_type;type:varchar(30)" json:"reference_type"`
 	Qty           float64           `gorm:"column:qty;type:decimal(12,2);not null" json:"qty"`
 	ReferenceID   *int              `gorm:"column:reference_id" json:"reference_id"`
+	UnitCost      float64           `json:"unit_cost" gorm:"type:decimal(12,4);not null"` // per base unit
+	base.ModelBaseBranchID
 }

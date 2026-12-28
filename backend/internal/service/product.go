@@ -193,8 +193,7 @@ func (s *productservice) GetProduct(ctx context.Context, pf request.Pagination, 
 			pp.product_unit_id,
 			pp.price_type,
 			pp.price
-		`).
-			Joins("JOIN product_units pu ON pu.id = pp.product_unit_id").
+		`).Joins("JOIN product_units pu ON pu.id = pp.product_unit_id").
 			Where("pu.product_id IN ?", productIDs).
 			Scan(&price).Error; err != nil {
 			return nil, nil, err

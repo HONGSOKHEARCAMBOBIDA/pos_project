@@ -47,9 +47,9 @@ const openUnit = (row: Product) => {
 const columns = [
   { prop: "image", label: "រូបភាព", slot: "image", width: 90, align: "center" },
   { prop: "name", label: "ឈ្មោះ", minWidth: 160 },
-  { prop: "barcode", label: "បារកូដ", minWidth: 130 },
-  { prop: "cateogry_name", label: "ប្រភេទ", minWidth: 120 },
-  { prop: "base_unit_name", label: "ឯកតា(គោល)", minWidth: 120 },
+  { prop: "barcode", label: "បារកូដ", minWidth: 130, align: "center"  },
+  { prop: "cateogry_name", label: "ប្រភេទ", minWidth: 120, align: "center"  },
+  { prop: "base_unit_name", label: "ឯកតា(គោល)", minWidth: 120, align: "center"  },
   { prop: "units", label: "ឯកតា និងតម្លៃ", slot: "units", minWidth: 280 },
   {
     prop: "stock_qty",
@@ -319,52 +319,21 @@ onBeforeUnmount(clearPreview);
     <div class="panel__body">
       <!-- Filter -->
       <el-form inline @submit.prevent>
-        <app-input
-          v-model="search"
-          placeholder="ស្វែងរកតាមឈ្មោះ"
-          clearable
-          @enter="onSearch"
-        />
-        <app-select
-          v-model="branch_id"
-          :options="branches"
-          placeholder="សាខា"
-        ></app-select>
-        <app-select
-          v-model="category_id"
-          :options="categories"
-          placeholder="ក្រុមផលិតផល"
-        ></app-select>
+        <app-input v-model="search" placeholder="ស្វែងរកតាមឈ្មោះ" clearable @enter="onSearch" />
+        <app-select v-model="branch_id" :options="branches" placeholder="សាខា"></app-select>
+        <app-select v-model="category_id" :options="categories" placeholder="ក្រុមផលិតផល"></app-select>
         <el-form-item>
-          <app-button type="primary" icon="Search" @click="onSearch"
-            >ស្វែងរក</app-button
-          >
-          <app-button icon="RefreshLeft" @click="onReset"
-            >កំណត់ឡើងវិញ</app-button
-          >
+          <app-button type="primary" icon="Search" @click="onSearch">ស្វែងរក</app-button>
+          <app-button icon="RefreshLeft" @click="onReset">កំណត់ឡើងវិញ</app-button>
         </el-form-item>
       </el-form>
 
       <!-- Table -->
-      <app-table
-        :data="products"
-        :columns="columns"
-        :loading="loading"
-        :total="total"
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        show-index
-        @page-change="fetchProducts"
-      >
+      <app-table :data="products" :columns="columns" :loading="loading" :total="total" v-model:current-page="page"
+        v-model:page-size="pageSize" show-index @page-change="fetchProducts">
         <template #image="{ row }">
-          <el-image
-            v-if="row.image"
-            :src="imageUrl(row.image)"
-            :preview-src-list="[imageUrl(row.image)]"
-            preview-teleported
-            fit="cover"
-            style="width: 48px; height: 48px; border-radius: 4px"
-          />
+          <el-image v-if="row.image" :src="imageUrl(row.image)" :preview-src-list="[imageUrl(row.image)]"
+            preview-teleported fit="cover" style="width: 48px; height: 48px; border-radius: 4px" />
           <span v-else>-</span>
         </template>
 
@@ -372,21 +341,21 @@ onBeforeUnmount(clearPreview);
           <div v-if="row.units?.length">
             <div v-for="u in row.units" :key="u.id" class="unit-line">
               <div>
-                <el-tag size="small">
+                <el-tag size="small" style="margin-right: 8px;">
                   1{{ u.unit_name }} = {{ u.factor }}{{ row.base_unit_name }}
                 </el-tag>
 
-                <el-tag size="small" type="warning">
+                <el-tag size="small" type="">
                   តម្លៃលក់រាយ {{ formatPrice(u.prices?.SALE) }}
-                  {{ currencyLabel(row.currency_symbol) }}
+                  {{ currencyLabel(row.currency_symbol) }} / 1{{ u.unit_name }}
                 </el-tag>
               </div>
 
-              <small class="text-danger">
+              <small style="color: red;">
                 តម្លៃទិញចូល: {{ formatPrice(u.prices?.COST)
-                }}{{ currencyLabel(row.currency_symbol) }} | តម្លៃបោះដុំ:
+                }}{{ currencyLabel(row.currency_symbol) }} / 1{{ u.unit_name }} | តម្លៃបោះដុំ:
                 {{ formatPrice(u.prices?.WHOLESALE)
-                }}{{ currencyLabel(row.currency_symbol) }}
+                }}{{ currencyLabel(row.currency_symbol) }} / 1{{ u.unit_name }}
               </small>
 
               <el-divider style="margin: 0" border-style="dashed" />
@@ -397,27 +366,16 @@ onBeforeUnmount(clearPreview);
         </template>
 
         <template #stock="{ row }">
-          <el-tag
-            :type="row.stock_qty <= row.min_stock ? 'danger' : 'success'"
-            size="small"
-          >
+          <el-tag :type="row.stock_qty <= row.min_stock ? 'danger' : 'success'" size="small">
             {{ stockText(row as Product) }}
           </el-tag>
         </template>
 
         <template #actions="{ row }">
-          <app-button
-            type="primary"
-            icon="Edit"
-            @click="openEdit(row as Product)"
-          >
+          <app-button type="primary" icon="Edit" @click="openEdit(row as Product)">
             កែប្រែ
           </app-button>
-          <app-button
-            style="background-color: green; color: white"
-            icon="Box"
-            @click="openUnit(row as Product)"
-          >
+          <app-button style="background-color: green; color: white" icon="Box" @click="openUnit(row as Product)">
             ឯកតា
           </app-button>
         </template>
@@ -425,121 +383,57 @@ onBeforeUnmount(clearPreview);
     </div>
 
     <!-- Add / Edit dialog -->
-    <app-dialog
-      v-model="dialogVisible"
-      :title="editingId ? 'កែប្រែផលិតផល' : 'បន្ថែមផលិតផល'"
-      :confirm-loading="submitting"
-      @confirm="submit"
-      @cancel="dialogVisible = false"
-      show-close
-    >
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        label-position="top"
-        @submit.prevent
-      >
+    <app-dialog v-model="dialogVisible" :title="editingId ? 'កែប្រែផលិតផល' : 'បន្ថែមផលិតផល'"
+      :confirm-loading="submitting" @confirm="submit" @cancel="dialogVisible = false" show-close>
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
         <el-row :gutter="20">
           <el-col :span="12">
             <app-input v-model="form.name" label="ឈ្មោះផលិតផល" prop="name" />
           </el-col>
           <el-col :span="12">
-            <app-select
-              v-model="form.branch_id"
-              label="សាខា"
-              placeholder="ជ្រើសរើសសាខា"
-              :options="branches"
-              clearable
-            />
+            <app-select v-model="form.branch_id" label="សាខា" placeholder="ជ្រើសរើសសាខា" :options="branches"
+              clearable />
           </el-col>
         </el-row>
         <app-input v-model="form.barcode" label="បារកូដ" prop="barcode" />
-        <app-select
-          v-model="form.category_id"
-          label="ប្រភេទ"
-          prop="category_id"
-          placeholder="ជ្រើសរើសប្រភេទ"
-          :options="categories"
-          clearable
-        />
-        <app-select
-          v-model="form.base_unit_id"
-          label="ឯកតា(គោល)"
-          prop="category_id"
-          placeholder="ជ្រើសរើសឯកតា(គោល)"
-          :options="units"
-          clearable
-        />
+        <app-select v-model="form.category_id" label="ប្រភេទ" prop="category_id" placeholder="ជ្រើសរើសប្រភេទ"
+          :options="categories" clearable />
+        <app-select v-model="form.base_unit_id" label="ឯកតា(គោល)" prop="category_id" placeholder="ជ្រើសរើសឯកតា(គោល)"
+          :options="units" clearable />
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="តម្លៃដើម" prop="cost_price">
-              <el-input-number
-                v-model="form.cost_price"
-                :min="0"
-                :precision="2"
-                :step="0.5"
-                style="width: 100%"
-              />
+              <el-input-number v-model="form.cost_price" :min="0" :precision="2" :step="0.5" style="width: 100%" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="តម្លៃលក់" prop="sale_price">
-              <el-input-number
-                v-model="form.sale_price"
-                :min="0"
-                :precision="2"
-                :step="0.5"
-                style="width: 100%"
-              />
+              <el-input-number v-model="form.sale_price" :min="0" :precision="2" :step="0.5" style="width: 100%" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="ចំនួនស្តុក" prop="stock_qty">
-              <el-input-number
-                v-model="form.stock_qty"
-                :min="0"
-                :precision="2"
-                style="width: 100%"
-              />
+              <el-input-number v-model="form.stock_qty" :min="0" :precision="2" style="width: 100%" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="ស្តុកអប្បបរមា" prop="min_stock">
-              <el-input-number
-                v-model="form.min_stock"
-                :min="0"
-                :precision="2"
-                style="width: 100%"
-              />
+              <el-input-number v-model="form.min_stock" :min="0" :precision="2" style="width: 100%" />
             </el-form-item>
           </el-col>
         </el-row>
 
         <el-form-item label="រូបភាព">
           <div class="img-upload">
-            <el-image
-              v-if="previewUrl || (currentImage && !removeImage)"
-              :src="previewUrl || imageUrl(currentImage)"
-              fit="cover"
-              class="img-upload__preview"
-            />
+            <el-image v-if="previewUrl || (currentImage && !removeImage)" :src="previewUrl || imageUrl(currentImage)"
+              fit="cover" class="img-upload__preview" />
             <div class="img-upload__actions">
-              <el-upload
-                :auto-upload="false"
-                :show-file-list="false"
-                :limit="1"
-                accept=".jpg,.jpeg,.png,.webp"
-                :on-change="onFileChange"
-              >
+              <el-upload :auto-upload="false" :show-file-list="false" :limit="1" accept=".jpg,.jpeg,.png,.webp"
+                :on-change="onFileChange">
                 <app-button icon="Upload">ជ្រើសរើសរូបភាព</app-button>
               </el-upload>
-              <app-button
-                v-if="previewUrl || (currentImage && !removeImage)"
-                type="danger"
-                icon="Delete"
-                @click="onRemoveImage"
-              >
+              <app-button v-if="previewUrl || (currentImage && !removeImage)" type="danger" icon="Delete"
+                @click="onRemoveImage">
                 លុបរូបភាព
               </app-button>
             </div>
@@ -556,23 +450,29 @@ onBeforeUnmount(clearPreview);
   align-items: center;
   gap: 12px;
 }
+
 .img-upload__preview {
   width: 80px;
   height: 80px;
   border-radius: 6px;
   border: 1px solid var(--el-border-color);
 }
+
 .img-upload__actions {
   display: flex;
   gap: 8px;
 }
+
 .unit-line {
   padding: 4px 0;
 }
+
 .unit-line strong {
   margin-left: 8px;
 }
+
 .unit-line small {
   color: var(--el-text-color-secondary);
 }
+
 </style>
