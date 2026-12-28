@@ -6,6 +6,15 @@ export interface ProductFilter extends PaginationFilter {
   category_id?: number | null;
 }
 
+export interface ProductUnit {
+  id: number;
+  product_id?: number;
+  unit_id: number;
+  unit_name: string;
+  factor: number;
+  prices: Record<string, number>;
+}
+
 export interface Product {
   id: number;
   name: string;
@@ -22,6 +31,7 @@ export interface Product {
   branch_name: string;
   base_unit_id: number;
   base_unit_name: string;
+  units: ProductUnit[]
 }
 
 export interface ProductRequestCreate {

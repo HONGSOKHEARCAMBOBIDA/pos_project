@@ -18,7 +18,7 @@ import type {
   ProductUnitRequestUpdate,
 } from "@/types/product_unit";
 import { showError } from "@/composables/useErrorHandler";
-
+import ProductUnitPriceDialog from "@/components/ProductUnitPriceDialog.vue";
 const columns = [
   { prop: "unit_name", label: "ឯកតា", minWidth: 140 },
   { prop: "factor", label: "ការបំប្លែង", slot: "factor", minWidth: 220 },
@@ -38,6 +38,14 @@ const product = computed(() => ({
 }));
 
 const goBack = () => router.back();
+
+const priceVisible = ref(false);
+const priceRow = ref<ProductUnitResponse | null>(null);
+
+const openPrice = (row: ProductUnitResponse) => {
+  priceRow.value = row;
+  priceVisible.value = true;
+};
 
 
 const units = ref<SelectOption[]>([]);
@@ -218,6 +226,9 @@ onMounted(fetchUnits);
           >
             កែប្រែ
           </app-button>
+<app-button style="background-color: darkorchid;color: white;" icon="Money" @click="openPrice(row as ProductUnitResponse)">
+  តម្លៃ
+</app-button>          
         </template>
       </app-table>
     </div>
@@ -296,5 +307,6 @@ onMounted(fetchUnits);
         </el-form-item>
       </el-form>
     </app-dialog>
+<product-unit-price-dialog v-model="priceVisible" :row="priceRow" />
   </div>
 </template>

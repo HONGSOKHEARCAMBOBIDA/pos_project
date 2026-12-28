@@ -11,3 +11,12 @@ type ProductUnitResponse struct {
 	BaseUnitID   int     `json:"base_unit_id"`
 	BaseUnitName string  `json:"base_unit_name"`
 }
+
+type ProductUnit struct {
+	ID        uint               `json:"id"`
+	ProductID uint               `json:"-"`
+	UnitID    uint               `json:"unit_id"`
+	UnitName  string             `json:"unit_name"`
+	Factor    float64            `json:"factor"`
+	Prices    map[string]float64 `json:"prices" gorm:"-"`
+}

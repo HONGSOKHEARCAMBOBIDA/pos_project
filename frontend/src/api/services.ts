@@ -12,6 +12,7 @@ import { SupplierFilter, SupplierRequestCreate, SupplierRequestUpdate } from "@/
 import type { PurchaseFilter, PurchaseRequestCreate, StockMovementFilter } from "@/types/purchase"
 import { Unit } from "@/types/unit";
 import { ProductUnitRequestCreate, ProductUnitRequestUpdate, ProductUnitResponse } from "@/types/product_unit";
+import { ProductUnitPriceRequestCreate, ProductUnitPriceRequestUpdate } from "@/types/product_unit_price";
 const toFormData = (data: Record<string, any>) => {
   const fd = new FormData();
   Object.entries(data).forEach(([k, v]) => {
@@ -80,3 +81,7 @@ export const getUnit = () => api.get<ApiResponse<Unit[]>>('unit')
 export const getProductUnit = (id: number) => api.get<ApiResponse<ProductUnitResponse[]>>(`product.unit/${id}`)
 export const addProductUnit = (data: ProductUnitRequestCreate) => api.post("product.unit", data)
 export const updateProductUnit = (id: number, data: ProductUnitRequestUpdate) => api.put(`product.unit/${id}`, data)
+
+export const getProductUnitPrice = (id: number) => api.get(`product.unit.price/${id}`)
+export const addProductUnitPrice = (data: ProductUnitPriceRequestCreate) => api.post("product.unit.price", data)
+export const updateProductUnitPrice = (id: number, data: ProductUnitPriceRequestUpdate) => api.put(`product.unit.price/${id}`, data)

@@ -50,20 +50,7 @@ const columns = [
   { prop: "barcode", label: "បារកូដ", minWidth: 130 },
   { prop: "cateogry_name", label: "ប្រភេទ", minWidth: 120 },
   { prop: "base_unit_name", label: "ឯកតា(គោល)", minWidth: 120 },
-  {
-    prop: "cost_price",
-    label: "តម្លៃដើម",
-    slot: "cost",
-    width: 110,
-    align: "right",
-  },
-  {
-    prop: "sale_price",
-    label: "តម្លៃលក់",
-    slot: "sale",
-    width: 110,
-    align: "right",
-  },
+  { prop: "units", label: "ឯកតា និងតម្លៃ", slot: "units", minWidth: 280 },
   {
     prop: "stock_qty",
     label: "ស្តុក",
@@ -84,6 +71,23 @@ const pageSize = ref(10);
 const search = ref("");
 const branches = ref<SelectOption[]>([]);
 const branch_id = ref<number | null>(null);
+
+const formatPrice = (value?: number) =>
+  value == null ? "-" : value.toLocaleString();
+
+const stockText = (row: Product) => {
+  const big = [...(row.units ?? [])].sort((a, b) => b.factor - a.factor)[0];
+
+  if (!big || big.factor <= 1 || row.stock_qty < big.factor) {
+    return `${row.stock_qty} ${row.base_unit_name}`;
+  }
+
+  const qty = Math.floor(row.stock_qty / big.factor);
+  const rest = Number((row.stock_qty % big.factor).toFixed(2));
+  return (
+    `${qty} ${big.unit_name}` + (rest ? ` ${rest} ${row.base_unit_name}` : "")
+  );
+};
 
 const fetchBranch = async () => {
   try {
@@ -364,21 +368,40 @@ onBeforeUnmount(clearPreview);
           <span v-else>-</span>
         </template>
 
-        <template #cost="{ row }"
-          >{{ row.cost_price }}
-          {{ currencyLabel(row.currency_symbol) }}</template
-        >
-        <template #sale="{ row }"
-          >{{ row.sale_price }}
-          {{ currencyLabel(row.currency_symbol) }}</template
-        >
+        <template #units="{ row }">
+          <div v-if="row.units?.length">
+            <div v-for="u in row.units" :key="u.id" class="unit-line">
+              <div>
+                <el-tag size="small">
+                  1{{ u.unit_name }} = {{ u.factor }}{{ row.base_unit_name }}
+                </el-tag>
+
+                <el-tag size="small" type="warning">
+                  តម្លៃលក់រាយ {{ formatPrice(u.prices?.SALE) }}
+                  {{ currencyLabel(row.currency_symbol) }}
+                </el-tag>
+              </div>
+
+              <small class="text-danger">
+                តម្លៃទិញចូល: {{ formatPrice(u.prices?.COST)
+                }}{{ currencyLabel(row.currency_symbol) }} | តម្លៃបោះដុំ:
+                {{ formatPrice(u.prices?.WHOLESALE)
+                }}{{ currencyLabel(row.currency_symbol) }}
+              </small>
+
+              <el-divider style="margin: 0" border-style="dashed" />
+            </div>
+          </div>
+
+          <span v-else>មិនទាន់មានឯកតា</span>
+        </template>
 
         <template #stock="{ row }">
           <el-tag
             :type="row.stock_qty <= row.min_stock ? 'danger' : 'success'"
             size="small"
           >
-            {{ row.stock_qty }}
+            {{ stockText(row as Product) }}
           </el-tag>
         </template>
 
@@ -390,7 +413,11 @@ onBeforeUnmount(clearPreview);
           >
             កែប្រែ
           </app-button>
-          <app-button style="background-color: green;color: white;" icon="Box" @click="openUnit(row as Product)">
+          <app-button
+            style="background-color: green; color: white"
+            icon="Box"
+            @click="openUnit(row as Product)"
+          >
             ឯកតា
           </app-button>
         </template>
@@ -538,5 +565,14 @@ onBeforeUnmount(clearPreview);
 .img-upload__actions {
   display: flex;
   gap: 8px;
+}
+.unit-line {
+  padding: 4px 0;
+}
+.unit-line strong {
+  margin-left: 8px;
+}
+.unit-line small {
+  color: var(--el-text-color-secondary);
 }
 </style>

@@ -137,7 +137,7 @@ func (s *productservice) GetProduct(ctx context.Context, pf request.Pagination, 
 	}
 
 	if v := ft["name"]; v != "" {
-		base = base.Where("u.name LIKE ?", "%"+v+"%")
+		base = base.Where("p.name LIKE ?", "%"+v+"%")
 	}
 	if v := ft["category_id"]; v != "" {
 		base = base.Where("p.category_id =?", v)
@@ -166,6 +166,55 @@ func (s *productservice) GetProduct(ctx context.Context, pf request.Pagination, 
 	`).Order("c.id DESC").Offset(offset).Limit(pf.PageSize).Scan(&data).Error
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(data) > 0 {
+		productIDs := make([]uint, 0, len(data))
+		for _, p := range data {
+			productIDs = append(productIDs, uint(p.ID))
+		}
+		var units []response.ProductUnit
+		if err := s.db.WithContext(ctx).
+			Table("product_units pu").
+			Select(`
+			pu.id,
+			pu.product_id,
+			pu.unit_id,
+			u.name AS unit_name,
+			pu.factor
+		`).Joins("JOIN units u ON u.id = pu.unit_id").
+			Where("pu.product_id IN ?", productIDs).
+			Order("pu.factor").Scan(&units).Error; err != nil {
+			return nil, nil, err
+		}
+		var price []models.ProductUnitPrice
+		if err := s.db.WithContext(ctx).
+			Table("product_unit_prices pp").
+			Select(`
+			pp.product_unit_id,
+			pp.price_type,
+			pp.price
+		`).
+			Joins("JOIN product_units pu ON pu.id = pp.product_unit_id").
+			Where("pu.product_id IN ?", productIDs).
+			Scan(&price).Error; err != nil {
+			return nil, nil, err
+		}
+		priceMap := map[uint]map[string]float64{}
+		for _, pr := range price {
+			if priceMap[uint(pr.ProductUnitID)] == nil {
+				priceMap[uint(pr.ProductUnitID)] = map[string]float64{}
+			}
+			priceMap[uint(pr.ProductUnitID)][string(pr.PriceType)] = pr.Price
+		}
+		unitMap := map[uint][]response.ProductUnit{}
+		for _, u := range units {
+			u.Prices = priceMap[u.ID]
+			unitMap[u.ProductID] = append(unitMap[u.ProductID], u)
+		}
+
+		for i := range data {
+			data[i].Units = unitMap[uint(data[i].ID)]
+		}
 	}
 	return data, utils.BuildPaginationMeta(pf, total), nil
 }

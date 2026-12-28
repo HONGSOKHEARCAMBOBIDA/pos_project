@@ -18,4 +18,5 @@ type Product struct {
 	BaseUnitID     int     `json:"base_unit_id" gorm:"column:base_unit_id"`
 	BaseUnitName   string  `json:"base_unit_name" gorm:"column:base_unit_name"`
 	base.ModelBaseBranchID
+	Units []ProductUnit `json:"units" gorm:"-"`
 }
