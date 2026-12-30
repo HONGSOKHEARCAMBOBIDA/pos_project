@@ -66,22 +66,26 @@ func (s *productunitservice) UpdateProductUnit(ctx context.Context, id int, inpu
 func (s *productunitservice) GetProductUnit(ctx context.Context, id int) ([]response.ProductUnitResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
 	defer cancel()
+
 	var data []response.ProductUnitResponse
 	err := s.db.WithContext(ctx).
 		Table("product_units pu").
 		Select(`
-		pu.id AS id,
-		pu.product_id AS product_id,
-		pu.unit_id AS unit_id,
-		u.name AS unit_name,
-		pu.factor AS factor,
-		pb.id AS base_unit_id,
-		pb.name AS base_unit_name
-	`).
+			pu.id AS id,
+			pu.product_id AS product_id,
+			pu.unit_id AS unit_id,
+			u.name AS unit_name,
+			pu.factor AS factor,
+			pb.id AS base_unit_id,
+			pb.name AS base_unit_name,
+			pp.price AS cost_price
+		`).
 		Joins("LEFT JOIN units u ON u.id = pu.unit_id").
 		Joins("LEFT JOIN products p ON p.id = pu.product_id").
 		Joins("LEFT JOIN units pb ON pb.id = p.base_unit_id").
-		Where("pu.product_id = ?", id).Scan(&data).Error
+		Joins("LEFT JOIN product_unit_prices pp ON pp.product_unit_id = pu.id AND pp.price_type = ?", models.PriceTypeCOST).
+		Where("pu.product_id = ?", id).
+		Scan(&data).Error
 	if err != nil {
 		return nil, err
 	}

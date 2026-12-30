@@ -1,5 +1,7 @@
 package response
 
+import "scaffold/internal/response/base"
+
 type PurchaseList struct {
 	ID           int     `json:"id"`
 	SupplierID   uint    `json:"supplier_id"`
@@ -15,9 +17,11 @@ type PurchaseItem struct {
 	ID          int     `json:"id"`
 	ProductID   int     `json:"product_id"`
 	ProductName string  `json:"product_name"`
-	Unit        string  `json:"unit"`
-	Qty         float64 `json:"qty"`
 	CostPrice   float64 `json:"cost_price"`
+	base.ProductUnitBase
+	base.BaseQty
+	base.QtyBase
+	base.Factor
 }
 
 type PurchaseDetail struct {
@@ -26,12 +30,16 @@ type PurchaseDetail struct {
 }
 
 type StockMovement struct {
-	ID            int     `json:"id"`
-	ProductID     int     `json:"product_id"`
-	ProductName   string  `json:"product_name"`
-	Type          string  `json:"type"`
-	Qty           float64 `json:"qty"`
-	ReferenceType *string `json:"reference_type"`
-	ReferenceID   *int    `json:"reference_id"`
-	CreatedAt     string  `json:"created_at"`
+	ID                  int     `json:"id"`
+	ProductID           int     `json:"product_id"`
+	ProductName         string  `json:"product_name"`
+	ProductBaseUnitName string  `json:"product_base_unit_name"`
+	Type                string  `json:"type"`
+	ReferenceType       *string `json:"reference_type"`
+	ReferenceID         *int    `json:"reference_id"`
+	CreatedAt           string  `json:"created_at"`
+	base.ProductUnitBase
+	base.QtyBase
+	base.BaseQty
+	base.Factor
 }

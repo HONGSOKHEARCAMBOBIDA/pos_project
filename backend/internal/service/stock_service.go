@@ -53,7 +53,8 @@ func (s *stockservice) AdjustStock(ctx context.Context, branchID int, input requ
 		if delta == 0 {
 			return nil
 		}
-		return utils.MoveStock(tx, input.ProductID, delta, models.TypeStockMovementADJUST, refAdjust, nil)
+		return nil
+		//return utils.MoveStock(tx, input.ProductID, delta, models.TypeStockMovementADJUST, refAdjust, nil)
 	})
 }
 
@@ -65,7 +66,10 @@ func (s *stockservice) GetMovements(ctx context.Context, pf request.Pagination, 
 	var total int64
 
 	q := s.db.WithContext(ctx).Table("stock_movements m").
-		Joins("JOIN products p ON p.id = m.product_id")
+		Joins("JOIN products p ON p.id = m.product_id").
+		Joins("LEFT JOIN product_units pu ON pu.id = m.product_unit_id").
+		Joins("LEFT JOIN units u ON u.id = pu.unit_id").
+		Joins("LEFT JOIN units bu ON bu.id = p.base_unit_id")
 
 	switch roleLevel {
 	case models.LevelAdmin:
@@ -88,7 +92,8 @@ func (s *stockservice) GetMovements(ctx context.Context, pf request.Pagination, 
 		return nil, nil, err
 	}
 	err := q.Session(&gorm.Session{}).
-		Select("m.id, m.product_id, p.name AS product_name, m.type, m.qty, m.reference_type, m.reference_id, m.created_at").
+		Select(
+			"m.id, m.product_id, p.name AS product_name, m.type, m.qty, m.reference_type, m.reference_id, m.created_at,u.name AS product_unit_name,m.factor AS factor,m.base_qty AS base_qty,bu.name AS product_base_unit_name").
 		Order("m.id DESC").Offset((pf.Page - 1) * pf.PageSize).Limit(pf.PageSize).
 		Scan(&data).Error
 	if err != nil {

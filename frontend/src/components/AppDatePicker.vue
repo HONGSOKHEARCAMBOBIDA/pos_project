@@ -51,7 +51,8 @@ const emit = defineEmits<{
   width: 100%;
 }
 
-.app-date-picker-input {
-  width: 100% !important;
+.app-date-picker :deep(.el-date-editor) {
+  --el-date-editor-width: 100%;
+  width: 100%;
 }
 </style>

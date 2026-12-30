@@ -50,18 +50,15 @@ func (s *purchaseservice) CreatePurchase(ctx context.Context, branchID int, inpu
 	}
 
 	ids := make([]int, 0, len(input.Items))
-	quantities := make(map[int]float64)
-	var total float64
+	seen := make(map[int]bool)
 	for _, it := range input.Items {
 		if it.Qty <= 0 {
 			return 0, ErrInvalidQuantity
 		}
-		if it.CostPrice < 0 {
-			return 0, ErrInvalidCost
+		if !seen[it.ProductID] {
+			seen[it.ProductID] = true
+			ids = append(ids, it.ProductID)
 		}
-		ids = append(ids, it.ProductID)
-		quantities[it.ProductID] += it.Qty
-		total += utils.Round2(it.Qty * it.CostPrice)
 	}
 
 	var purchaseID int
@@ -76,10 +73,6 @@ func (s *purchaseservice) CreatePurchase(ctx context.Context, branchID int, inpu
 			return ErrSupplierNotFound
 		}
 
-		tracking, err := utils.IsTracking(ctx, tx, branchID)
-		if err != nil {
-			return err
-		}
 		if _, err := utils.LockProducts(tx, branchID, ids); err != nil {
 			return err
 		}
@@ -87,7 +80,6 @@ func (s *purchaseservice) CreatePurchase(ctx context.Context, branchID int, inpu
 		purchase := models.Purchase{
 			SupplierID:        input.SupplierID,
 			PurchaseDate:      input.PurchaseDate,
-			Total:             utils.Round2(total),
 			ModelBaseBranchID: base.ModelBaseBranchID{BranchID: branchID},
 		}
 		if err := tx.Create(&purchase).Error; err != nil {
@@ -95,36 +87,40 @@ func (s *purchaseservice) CreatePurchase(ctx context.Context, branchID int, inpu
 		}
 		purchaseID = purchase.ID
 
-		items := make([]models.PurchaseItem, 0, len(input.Items))
+		var total float64
 		for _, it := range input.Items {
-			items = append(items, models.PurchaseItem{
-				PurchaseID: uint(purchase.ID),
-				ProductID:  uint(it.ProductID),
-				Qty:        it.Qty,
-				CostPrice:  it.CostPrice,
-			})
-		}
-		if err := tx.Create(&items).Error; err != nil {
-			return err
-		}
-
-		// latest cost price is saved in both modes
-		for _, it := range input.Items {
-			if err := tx.Model(&models.Product{}).Where("id = ?", it.ProductID).
-				Update("cost_price", it.CostPrice).Error; err != nil {
+			productUnit, err := utils.GetProductUnit(tx, it.ProductID, it.UnitID)
+			if err != nil {
 				return err
 			}
-		}
 
-		if !tracking {
-			return nil
-		}
-		for productID, qty := range quantities {
-			if err := utils.MoveStock(tx, productID, qty, models.TypeStockMovementIN, refPurchase, &purchaseID); err != nil {
+			costPrice, err := utils.GetUnitPrice(tx, int(productUnit.ID), models.PriceTypeCOST)
+			if err != nil {
 				return err
 			}
+			total += utils.Round2(it.Qty * costPrice)
+
+			item := models.PurchaseItem{
+				PurchaseID:    uint(purchase.ID),
+				ProductID:     uint(it.ProductID),
+				ProductUnitID: productUnit.ID,
+				Factor:        productUnit.Factor,
+				Qty:           it.Qty,
+				BaseQty:       it.Qty * productUnit.Factor,
+				CostPrice:     costPrice,
+			}
+			if err := tx.Create(&item).Error; err != nil {
+				return err
+			}
+
+			if err := utils.MoveStock(tx, it.ProductID, it.UnitID, it.Qty,
+				models.TypeStockMovementIN, refPurchase, &purchaseID, branchID); err != nil {
+				return err
+			}
+
 		}
-		return nil
+
+		return tx.Model(&purchase).Update("total", utils.Round2(total)).Error
 	})
 	if err != nil {
 		return 0, err
@@ -201,8 +197,19 @@ func (s *purchaseservice) GetPurchase(ctx context.Context, id int, roleLevel int
 	}
 
 	err := s.db.WithContext(ctx).Table("purchase_items pi").
-		Select("pi.id, pi.product_id, p.name AS product_name, p.unit, pi.qty, pi.cost_price").
+		Select(`
+		pi.id, 
+		pi.product_id, 
+		p.name AS product_name, 
+		pi.qty, 
+		pi.cost_price,
+		pi.factor AS factor,
+		pi.base_qty AS base_qty,
+		u.name AS product_unit_name
+		`).
 		Joins("JOIN products p ON p.id = pi.product_id").
+		Joins("LEFT JOIN product_units pu ON pu.id = pi.product_unit_id").
+		Joins("LEFT JOIN units u ON u.id = pu.unit_id").
 		Where("pi.purchase_id = ?", id).
 		Scan(&detail.Items).Error
 	if err != nil {
@@ -236,8 +243,7 @@ func (s *purchaseservice) VoidPurchase(ctx context.Context, id int, roleLevel in
 		for _, it := range items {
 			ids = append(ids, int(it.ProductID))
 		}
-		pm, err := utils.LockProducts(tx, purchase.BranchID, ids)
-		if err != nil {
+		if _, err := utils.LockProducts(tx, purchase.BranchID, ids); err != nil {
 			return err
 		}
 
@@ -248,39 +254,15 @@ func (s *purchaseservice) VoidPurchase(ctx context.Context, id int, roleLevel in
 			return err
 		}
 		for _, m := range moves {
-			// one movement per product
-			if pm[m.ProductID].StockQty < m.Qty {
-				return ErrStockAlreadyUsed
-			}
-			if err := utils.MoveStock(tx, m.ProductID, -m.Qty, models.TypeStockMovementOUT, refPurchaseVoid, &purchase.ID); err != nil {
+			if err := utils.ReverseStockIn(tx, m, refPurchaseVoid); err != nil {
+				if errors.Is(err, utils.ErrInsufficientStock) {
+					return ErrStockAlreadyUsed
+				}
 				return err
 			}
 		}
 
-		if err := tx.Model(&models.Purchase{}).Where("id = ?", purchase.ID).
-			Update("status", models.StatusPurchaseVOID).Error; err != nil {
-			return err
-		}
-
-		// restore cost price from the latest purchase that is still valid
-		for _, productID := range ids {
-			var last models.PurchaseItem
-			res := tx.Table("purchase_items pi").Select("pi.*").
-				Joins("JOIN purchases pu ON pu.id = pi.purchase_id").
-				Where("pi.product_id = ? AND pu.status = ?", productID, models.StatusPurchaseCOMPLETED).
-				Order("pu.id DESC, pi.id DESC").Limit(1).Scan(&last)
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected == 0 {
-				continue // no earlier purchase: keep the current cost
-			}
-			if err := tx.Model(&models.Product{}).Where("id = ?", productID).
-				Update("cost_price", last.CostPrice).Error; err != nil {
-				return err
-			}
-		}
-		return nil
+		return tx.Model(&purchase).Update("status", models.StatusPurchaseVOID).Error
 	})
 }
 

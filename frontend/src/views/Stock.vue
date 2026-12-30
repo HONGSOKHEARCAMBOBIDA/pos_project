@@ -14,8 +14,10 @@ import type { SelectOption } from "@/types/api.js";
 const columns = [
   { prop: "created_at", label: "កាលបរិច្ឆេទ", minWidth: 160 },
   { prop: "product_name", label: "ផលិតផល", minWidth: 160 },
-  { prop: "type", label: "ប្រភេទ", slot: "type", width: 110, align: "center" },
-  { prop: "qty", label: "ចំនួន", width: 100, align: "right" },
+   { prop: "qty", label: "ចំនួន", width: 100, align: "right" },
+   { prop: "product_unit_name", label: "ឯកតា", minWidth: 160 },
+  { prop: "type", label: "ស្ថានភាព", slot: "type", width: 110, align: "center" },
+ 
   { prop: "reference_type", label: "ប្រភព", slot: "reference", minWidth: 150 },
 ];
 
@@ -169,11 +171,11 @@ onMounted(() => {
       >
         <template #type="{ row }">
           <el-tag :type="typeMap[row.type as StockMovement['type']].type" size="small">
-            {{ typeMap[row.type as StockMovement['type']].label }}
+            {{ typeMap[row.type as StockMovement['type']].label }} {{ row.base_qty }} {{ row.product_base_unit_name }}
           </el-tag>
         </template>
         <template #reference="{ row }">
-          {{ referenceMap[row.reference_type] ?? "-" }}
+          {{ referenceMap[row.reference_type] ?? "-" }} {{ row.base_qty }} {{ row.product_base_unit_name }}
           <span v-if="row.reference_id">#{{ row.reference_id }}</span>
         </template>
       </app-table>
@@ -196,7 +198,7 @@ onMounted(() => {
             <el-option v-for="p in productOptions" :key="p.id" :label="p.name" :value="p" />
           </el-select>
         </el-form-item>
-        <p v-if="form.product">ស្តុកក្នុងប្រព័ន្ធ: {{ form.product.stock_qty }} {{ form.product.unit }}</p>
+        <p v-if="form.product">ស្តុកក្នុងប្រព័ន្ធ: {{ form.product.stock_qty }} </p>
         <el-form-item label="ចំនួនរាប់ជាក់ស្តែង">
           <el-input-number v-model="form.counted_qty" :min="0" :precision="2" style="width: 100%" />
         </el-form-item>

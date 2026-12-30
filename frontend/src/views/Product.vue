@@ -25,6 +25,7 @@ import { currencyLabel } from "@/composables/currency.js";
 import { Branch } from "@/types/branch.js";
 import AppSelect from "@/components/AppSelect.vue";
 import { useRouter } from "vue-router";
+import { useBranch } from "@/composables/useBranch";
 // adjust to your static file route, e.g. r.Static("/storage", "./storage")
 
 const FILE_BASE = import.meta.env.VITE_FILE_BASE_URL ?? "/files";
@@ -69,37 +70,17 @@ const total = ref(0);
 const page = ref(1);
 const pageSize = ref(10);
 const search = ref("");
-const branches = ref<SelectOption[]>([]);
 const branch_id = ref<number | null>(null);
 
 const formatPrice = (value?: number) =>
   value == null ? "-" : value.toLocaleString();
 
-const stockText = (row: Product) => {
-  const big = [...(row.units ?? [])].sort((a, b) => b.factor - a.factor)[0];
+const {
+  branches,
+  branchloading,
+  fetchBranch,
+} = useBranch();
 
-  if (!big || big.factor <= 1 || row.stock_qty < big.factor) {
-    return `${row.stock_qty} ${row.base_unit_name}`;
-  }
-
-  const qty = Math.floor(row.stock_qty / big.factor);
-  const rest = Number((row.stock_qty % big.factor).toFixed(2));
-  return (
-    `${qty} ${big.unit_name}` + (rest ? ` ${rest} ${row.base_unit_name}` : "")
-  );
-};
-
-const fetchBranch = async () => {
-  try {
-    const res = await getBranch();
-    branches.value = (res.data.data ?? []).map((r: Branch) => ({
-      label: r.name,
-      value: r.id,
-    }));
-  } catch (e) {
-    showError(e);
-  }
-};
 
 const fetchProducts = async () => {
   loading.value = true;
@@ -367,7 +348,7 @@ onBeforeUnmount(clearPreview);
 
         <template #stock="{ row }">
           <el-tag :type="row.stock_qty <= row.min_stock ? 'danger' : 'success'" size="small">
-            {{ stockText(row as Product) }}
+            {{ row.stock_qty }} {{ row.base_unit_name }}
           </el-tag>
         </template>
 

@@ -6,16 +6,19 @@ import AppButton from "../components/AppButton.vue";
 import AppSelect from "@/components/AppSelect.vue";
 import {
   getPurchases, getPurchase, addPurchase, voidPurchase,
-  getSupplier, getProduct, getBranch,
+  getSupplier, getProduct, getBranch, getProductUnit,
 } from "@/api/services";
 import { showError } from "@/composables/useErrorHandler";
 import { useAuthStore } from "@/stores/auth.js";
 import { currencyLabel } from "@/composables/currency.js";
 import type { Purchase, PurchaseDetail } from "@/types/purchase";
+// import type { ProductUnitResponse } from "@/types/productUnit";
+import type { ProductUnitResponse } from "@/types/product_unit";
 import type { Supplier } from "@/types/supplier";
 import type { Product } from "@/types/product";
 import type { Branch } from "@/types/branch.js";
 import type { SelectOption } from "@/types/api.js";
+import AppDatePicker from "@/components/AppDatePicker.vue";
 
 const auth = useAuthStore();
 const money = (v: number) => `${Number(v).toFixed(2)} ${currencyLabel(auth.currencySymbol)}`;
@@ -114,10 +117,11 @@ const onVoid = async (row: Purchase) => {
 /* ---------- add ---------- */
 interface Line {
   product_id: number;
+  unit_id: number;
   name: string;
-  unit: string;
+  units: ProductUnitResponse[];
   qty: number;
-  cost_price: number;
+  cost_price: number | null;
 }
 
 const dialogVisible = ref(false);
@@ -163,18 +167,43 @@ watch(() => form.branch_id, async (id) => {
   }
 });
 
-const addLine = (p: Product | null) => {
+const isUsed = (productId: number, unitId: number, except?: Line) =>
+  form.items.some((l) => l !== except && l.product_id === productId && l.unit_id === unitId);
+
+const costOf = (units: ProductUnitResponse[], unitId: number) =>
+  units.find((u) => u.unit_id === unitId)?.cost_price ?? null;
+
+const addLine = async (p: Product | null) => {
   if (!p) return;
-  if (!form.items.some((l) => l.product_id === p.id)) {
+  picked.value = null;
+  const branchId = form.branch_id;
+  try {
+    const res = await getProductUnit(p.id);
+    if (form.branch_id !== branchId) return; // branch changed while loading
+
+    const units: ProductUnitResponse[] = res.data.data ?? [];
+    if (!units.length) return ElMessage.warning("ទំនិញនេះមិនទាន់មានឯកតាទេ");
+
+    // base unit first, otherwise the next unit not yet in the list
+    const free = units.filter((u) => !isUsed(p.id, u.unit_id));
+    const unit = free.find((u) => u.unit_id === p.base_unit_id) ?? free[0];
+    if (!unit) return ElMessage.warning("ទំនិញនេះមានក្នុងបញ្ជីរួចហើយ");
+
     form.items.push({
       product_id: p.id,
+      unit_id: unit.unit_id,
       name: p.name,
-      unit: p.unit ?? "",
+      units,
       qty: 1,
-      cost_price: p.cost_price ?? 0,
+      cost_price: unit.cost_price,
     });
+  } catch (e) {
+    showError(e);
   }
-  picked.value = null;
+};
+
+const onUnitChange = (line: Line) => {
+  line.cost_price = costOf(line.units, line.unit_id);
 };
 
 const openAdd = () => {
@@ -193,6 +222,7 @@ const submit = async () => {
   if (!form.purchase_date) return ElMessage.warning("សូមជ្រើសរើសកាលបរិច្ឆេទ");
   if (!form.items.length) return ElMessage.warning("សូមបន្ថែមទំនិញ");
   if (form.items.some((l) => !(l.qty > 0))) return ElMessage.warning("ចំនួនត្រូវធំជាងសូន្យ");
+  if (form.items.some((l) => l.cost_price == null)) return ElMessage.warning("ឯកតាខ្លះមិនទាន់មានតម្លៃដើម");
 
   submitting.value = true;
   try {
@@ -202,8 +232,8 @@ const submit = async () => {
         purchase_date: form.purchase_date,
         items: form.items.map((l) => ({
           product_id: l.product_id,
+          unit_id: l.unit_id,
           qty: l.qty,
-          cost_price: l.cost_price || 0,
         })),
       },
       form.branch_id,
@@ -235,14 +265,8 @@ onMounted(() => {
       <el-form inline @submit.prevent>
         <app-select v-model="branch_id" :options="branches" placeholder="សាខា" />
         <el-form-item>
-          <el-date-picker
-            v-model="range"
-            size="small"
-            type="daterange"
-            value-format="YYYY-MM-DD"
-            start-placeholder="ចាប់ពី"
-            end-placeholder="ដល់"
-          />
+          <el-date-picker v-model="range" size="small" type="daterange" value-format="YYYY-MM-DD"
+            start-placeholder="ចាប់ពី" end-placeholder="ដល់" />
         </el-form-item>
         <el-form-item>
           <app-button type="primary" icon="Search" @click="onSearch">ស្វែងរក</app-button>
@@ -250,16 +274,8 @@ onMounted(() => {
         </el-form-item>
       </el-form>
 
-      <app-table
-        :data="purchases"
-        :columns="columns"
-        :loading="loading"
-        :total="total"
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        show-index
-        @page-change="fetchPurchases"
-      >
+      <app-table :data="purchases" :columns="columns" :loading="loading" :total="total"
+        v-model:current-page="page" v-model:page-size="pageSize" show-index @page-change="fetchPurchases">
         <template #total="{ row }">{{ money(row.total) }}</template>
         <template #status="{ row }">
           <el-tag :type="row.status === 'void' ? 'info' : 'success'" size="small">
@@ -277,23 +293,29 @@ onMounted(() => {
 
     <el-dialog v-model="dialogVisible" title="បន្ថែមការទិញចូល" width="80%">
       <el-form label-position="top" @submit.prevent>
-        <app-select v-model="form.branch_id" label="សាខា" :options="branches" placeholder="ជ្រើសរើសសាខា" />
-        <app-select v-model="form.supplier_id" label="អ្នកផ្គត់ផ្គង់" :options="suppliers" placeholder="ជ្រើសរើសអ្នកផ្គត់ផ្គង់" />
-        <el-form-item label="កាលបរិច្ឆេទ">
-          <el-date-picker v-model="form.purchase_date" type="date" value-format="YYYY-MM-DD" />
-        </el-form-item>
+        <el-row :gutter="20">
+          <el-col :span="8">
+<app-select v-model="form.branch_id" label="សាខា" :options="branches" placeholder="ជ្រើសរើសសាខា" />
+          </el-col>
+          <el-col :span="8">
+ <app-select v-model="form.supplier_id" label="អ្នកផ្គត់ផ្គង់" :options="suppliers" placeholder="ជ្រើសរើសអ្នកផ្គត់ផ្គង់" />
+          </el-col>
+          <el-col :span="8">
+            <app-date-picker
+           
+            size="small"
+            label="កាលបរិច្ឆេទ"
+            v-model="form.purchase_date"
+            type="date" 
+            ></app-date-picker>
+          </el-col>
+        </el-row>
+        
+       
+
         <el-form-item label="ទំនិញ">
-          <el-select
-            v-model="picked"
-            value-key="id"
-            filterable
-            remote
-            :remote-method="searchProducts"
-            :disabled="!form.branch_id"
-            placeholder="ស្វែងរកផលិតផល"
-            style="width: 100%"
-            @change="addLine"
-          >
+          <el-select v-model="picked" value-key="id" filterable remote :remote-method="searchProducts"
+            :disabled="!form.branch_id" placeholder="ស្វែងរកផលិតផល" style="width: 100%" @change="addLine">
             <el-option v-for="p in productOptions" :key="p.id" :label="p.name" :value="p" />
           </el-select>
         </el-form-item>
@@ -301,16 +323,21 @@ onMounted(() => {
 
       <el-table :data="form.items" size="small" border>
         <el-table-column prop="name" label="ផលិតផល" min-width="160" />
-        <el-table-column prop="unit" label="ឯកតា" width="80" />
+        <el-table-column label="ឯកតា" width="160">
+          <template #default="{ row }">
+            <el-select v-model="row.unit_id" size="small" @change="onUnitChange(row as Line)">
+              <el-option v-for="u in row.units" :key="u.unit_id" :label="u.unit_name" :value="u.unit_id"
+                :disabled="isUsed(row.product_id, u.unit_id, row as Line)" />
+            </el-select>
+          </template>
+        </el-table-column>
         <el-table-column label="ចំនួន" width="160">
           <template #default="{ row }">
             <el-input-number v-model="row.qty" :min="0.01" :precision="2" size="small" />
           </template>
         </el-table-column>
-        <el-table-column label="តម្លៃដើម" width="160">
-          <template #default="{ row }">
-            <el-input-number v-model="row.cost_price" :min="0" :precision="2" :controls="false" size="small" />
-          </template>
+        <el-table-column label="តម្លៃទិញចូល" width="160" align="right">
+          <template #default="{ row }">{{ row.cost_price == null ? "-" : money(row.cost_price) }}</template>
         </el-table-column>
         <el-table-column label="សរុប" width="140" align="right">
           <template #default="{ row }">{{ money((row.qty || 0) * (row.cost_price || 0)) }}</template>
@@ -335,7 +362,7 @@ onMounted(() => {
         <el-table :data="detail.items" size="small" border>
           <el-table-column prop="product_name" label="ផលិតផល" min-width="160" />
           <el-table-column prop="qty" label="ចំនួន" width="100" />
-          <el-table-column prop="unit" label="ឯកតា" width="80" />
+          <el-table-column prop="product_unit_name" label="ឯកតា" width="80" />
           <el-table-column label="តម្លៃដើម" width="140" align="right">
             <template #default="{ row }">{{ money(row.cost_price) }}</template>
           </el-table-column>

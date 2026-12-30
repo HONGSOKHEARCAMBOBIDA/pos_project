@@ -181,13 +181,13 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 			return err
 		}
 
-		if tracking {
-			for productID, qty := range quantities {
-				if err := utils.MoveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &saleID); err != nil {
-					return err
-				}
-			}
-		}
+		// if tracking {
+		// 	for productID, qty := range quantities {
+		// 		if err := utils.MoveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &saleID); err != nil {
+		// 			return err
+		// 		}
+		// 	}
+		// }
 
 		if len(input.Payments) > 0 {
 			pays := make([]models.Payment, 0, len(input.Payments))
@@ -291,11 +291,11 @@ func (s *saleservice) VoidSale(ctx context.Context, saleID int) error {
 			if _, err := utils.LockProducts(tx, sale.BranchID, ids); err != nil {
 				return err
 			}
-			for _, m := range moves {
-				if err := utils.MoveStock(tx, m.ProductID, m.Qty, models.TypeStockMovementIN, refSaleVoid, &sale.ID); err != nil {
-					return err
-				}
-			}
+			// for _, m := range moves {
+			// 	if err := utils.MoveStock(tx, m.ProductID, m.Qty, models.TypeStockMovementIN, refSaleVoid, &sale.ID); err != nil {
+			// 		return err
+			// 	}
+			// }
 		}
 
 		if sale.Status == models.StatusSaleCOMPLETED {
@@ -438,24 +438,24 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 			quantities[it.ProductID] += it.Qty
 		}
 
-		tracking, err := utils.IsTracking(ctx, tx, sale.BranchID)
-		if err != nil {
-			return err
-		}
+		// tracking, err := utils.IsTracking(ctx, tx, sale.BranchID)
+		// if err != nil {
+		// 	return err
+		// }
 		pm, err := utils.LockProducts(tx, sale.BranchID, ids)
 		if err != nil {
 			return err
 		}
-		if tracking {
-			for productID, qty := range quantities {
-				if pm[productID].StockQty < qty {
-					return ErrInsufficientStock
-				}
-				if err := utils.MoveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &sale.ID); err != nil {
-					return err
-				}
-			}
-		}
+		// if tracking {
+		// 	for productID, qty := range quantities {
+		// 		if pm[productID].StockQty < qty {
+		// 			return ErrInsufficientStock
+		// 		}
+		// 		if err := utils.MoveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &sale.ID); err != nil {
+		// 			return err
+		// 		}
+		// 	}
+		// }
 
 		// existing lines, keyed by product (so "another coffee" merges into the same line)
 		var existing []models.SaleItem

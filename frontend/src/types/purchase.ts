@@ -29,7 +29,7 @@ export interface PurchaseDetail extends Purchase {
 export interface PurchaseRequestCreate {
   supplier_id: number;
   purchase_date: string;
-  items: { product_id: number; qty: number; cost_price: number }[];
+  items: { product_id: number; unit_id: number; qty: number }[];
 }
 
 export interface StockMovementFilter extends PaginationFilter {
@@ -45,4 +45,5 @@ export interface StockMovement {
   reference_type: string | null;
   reference_id: number | null;
   created_at: string;
+  
 }
