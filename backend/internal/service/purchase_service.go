@@ -239,6 +239,7 @@ func (s *purchaseservice) VoidPurchase(ctx context.Context, id int, roleLevel in
 		if err := tx.Where("purchase_id = ?", purchase.ID).Find(&items).Error; err != nil {
 			return err
 		}
+
 		ids := make([]int, 0, len(items))
 		for _, it := range items {
 			ids = append(ids, int(it.ProductID))

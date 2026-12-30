@@ -6,7 +6,7 @@ type SaleItem struct {
 	base.ModelBaseID
 	SaleID        int       `gorm:"column:sale_id;not null;index:idx_sale_items_sale" json:"sale_id"`
 	ProductID     int       `gorm:"column:product_id;not null;index" json:"product_id"`
-	ProductUnitID uint      `json:"product_unit_id" gorm:"not null"`
+	ProductUnitID int       `json:"product_unit_id" gorm:"not null"`
 	PriceType     PriceType `json:"price_type" gorm:"type:enum('SALE','WHOLESALE');not null;default:SALE"`
 	Qty           float64   `gorm:"column:qty;type:decimal(12,2);not null" json:"qty"`
 	Factor        float64   `json:"factor" gorm:"type:decimal(12,3);not null"`

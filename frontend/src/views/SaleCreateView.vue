@@ -9,6 +9,7 @@ import {
   addSale,
   getSale,
   addSaleItems,
+  getProductUnit,
 } from "@/api/services";
 import { showError } from "@/composables/useErrorHandler";
 import type { Product } from "@/types/product";
@@ -17,6 +18,7 @@ import type { PayMethod, SaleDetail } from "@/types/sale";
 import AppButton from "../components/AppButton.vue";
 import { useAuthStore } from "@/stores/auth.js";
 import { currencyLabel } from "@/composables/currency.js";
+import { ProductUnitResponse } from "@/types/product_unit";
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
@@ -28,6 +30,10 @@ const imageUrl = (rel: string | null) => (rel ? `${FILE_BASE}/${rel}` : "");
 const saleId = route.query.sale_id ? Number(route.query.sale_id) : null;
 const isAppend = saleId !== null;
 const existing = ref<SaleDetail | null>(null);
+type PriceType = "SALE" | "WHOLESALE";
+type SaleUnit = ProductUnitResponse & {
+  prices?: Partial<Record<PriceType | "COST", number>>;
+};
 
 const loadExisting = async () => {
   try {
@@ -46,9 +52,11 @@ const loadExisting = async () => {
 
 interface CartLine {
   product_id: number;
+  unit_id: number;
+  price_type: PriceType;
+  units: SaleUnit[];
   name: string;
-  unit_price: number;
-  stock_qty: number;
+  unit_price: number | null;
   qty: number;
   discount: number;
   currency: string;
@@ -113,23 +121,62 @@ const onSearchEnter = async () => {
   }
 };
 
-const addToCart = (p: Product) => {
-  const line = cart.value.find((l) => l.product_id === p.id);
+const priceOf = (units: SaleUnit[], unitId: number, type: PriceType) =>
+  units.find((u) => u.unit_id === unitId)?.prices?.[type] ?? null;
+
+const isUsed = (productId: number, unitId: number, except?: CartLine) =>
+  cart.value.some(
+    (l) => l !== except && l.product_id === productId && l.unit_id === unitId,
+  );
+
+const updatePrice = (line: CartLine) => {
+  line.unit_price = priceOf(line.units, line.unit_id, line.price_type);
+};
+
+const addToCart = async (p: Product) => {
+  const findBase = () =>
+    cart.value.find(
+      (l) => l.product_id === p.id && l.unit_id === p.base_unit_id,
+    );
+
+  const line = findBase();
   if (line) {
     line.qty += 1;
     return;
   }
-  cart.value.push({
-    product_id: p.id,
-    name: p.name,
-    unit_price: p.sale_price,
-    stock_qty: p.stock_qty,
-    qty: 1,
-    discount: 0,
-    currency: p.currency_symbol,
-  });
-};
 
+  try {
+    const res = await getProductUnit(p.id);
+    console.log(res.data.data)
+    const units: SaleUnit[] = res.data.data ?? [];
+    if (!units.length) return ElMessage.warning("ទំនិញនេះមិនទាន់មានឯកតាទេ");
+
+    // the product may have been added while we were loading
+    const added = findBase();
+    if (added) {
+      added.qty += 1;
+      return;
+    }
+
+    const free = units.filter((u) => !isUsed(p.id, u.unit_id));
+    const unit = free.find((u) => u.unit_id === p.base_unit_id) ?? free[0];
+    if (!unit) return ElMessage.warning("ទំនិញនេះមានក្នុងបញ្ជីរួចហើយ");
+
+    cart.value.push({
+      product_id: p.id,
+      unit_id: unit.unit_id,
+      price_type: "SALE",
+      units,
+      name: p.name,
+      unit_price: priceOf(units, unit.unit_id, "SALE"),
+      qty: 1,
+      discount: 0,
+      currency: p.currency_symbol,
+    });
+  } catch (e) {
+    showError(e);
+  }
+};
 const removeLine = (i: number) => cart.value.splice(i, 1);
 
 /* ---------- remote search: customers ---------- */
@@ -149,7 +196,7 @@ const searchCustomers = async (q: string) => {
 
 /* ---------- totals ---------- */
 const lineTotal = (l: CartLine) =>
-  Math.max(l.qty * l.unit_price - l.discount, 0);
+  Math.max(l.qty * (l.unit_price ?? 0) - l.discount, 0);
 const subtotal = computed(() =>
   cart.value.reduce((s, l) => s + lineTotal(l), 0),
 );
@@ -172,11 +219,19 @@ const payFullCash = () => {
 /* ---------- submit ---------- */
 const submit = async () => {
   if (!cart.value.length) return ElMessage.warning("សូមបន្ថែមទំនិញ");
+  if (cart.value.some((l) => !(l.qty > 0)))
+    return ElMessage.warning("ចំនួនត្រូវធំជាងសូន្យ");
+  if (cart.value.some((l) => l.unit_price == null))
+    return ElMessage.warning("ឯកតាខ្លះមិនទាន់មានតម្លៃលក់");
+  if (cart.value.some((l) => l.discount > l.qty * l.unit_price!))
+    return ElMessage.warning("បញ្ចុះតម្លៃលើសតម្លៃទំនិញ");
 
   const items = cart.value.map((l) => ({
     product_id: l.product_id,
+    unit_id: l.unit_id,
+    price_type: l.price_type,
     qty: l.qty,
-    discount: l.discount,
+    discount: l.discount || 0,
   }));
 
   // append items to an existing pending sale
@@ -285,11 +340,43 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
           empty-text="ចុចលើផលិតផលនៅខាងស្តាំ ដើម្បីបន្ថែម"
         >
           <el-table-column prop="name" label="ផលិតផល" min-width="160" />
-          <el-table-column label="តម្លៃ" width="140" align="right">
-            <template #default="{ row }"
-              >{{ row.unit_price.toFixed(2) }}
-              {{ currencyLabel(row.currency) }}</template
-            >
+          <el-table-column label="ឯកតា" width="130">
+            <template #default="{ row }">
+              <el-select
+                v-model="row.unit_id"
+                size="small"
+                @change="updatePrice(row as CartLine)"
+              >
+                <el-option
+                  v-for="u in row.units"
+                  :key="u.unit_id"
+                  :label="u.unit_name"
+                  :value="u.unit_id"
+                  :disabled="isUsed(row.product_id, u.unit_id, row as CartLine)"
+                />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="ប្រភេទតម្លៃ" width="130">
+            <template #default="{ row }">
+              <el-select
+                v-model="row.price_type"
+                size="small"
+                @change="updatePrice(row as CartLine)"
+              >
+                <el-option value="SALE" label="លក់រាយ" />
+                <el-option value="WHOLESALE" label="លក់ដុំ" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="តម្លៃ" width="120" align="right">
+            <template #default="{ row }">
+              {{
+                row.unit_price == null
+                  ? "-"
+                  : `${row.unit_price.toFixed(2)} ${currencyLabel(row.currency)}`
+              }}
+            </template>
           </el-table-column>
           <el-table-column label="ចំនួន" width="150" align="center">
             <template #default="{ row }">
@@ -422,11 +509,9 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 :controls="false"
                 style="flex: 1"
               />
-              <el-button
-                type="danger"
-                size="small"
-                @click="removePaymentRow(i)"
-              >លុប</el-button>
+              <el-button type="danger" size="small" @click="removePaymentRow(i)"
+                >លុប</el-button
+              >
             </div>
 
             <div class="pos__totals">
@@ -491,7 +576,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
               <span v-else class="pcard__noimg">{{
                 p.name.charAt(0).toUpperCase()
               }}</span>
-              <!-- <el-tag
+              <el-tag
                 v-if="p.stock_qty <= 0"
                 type="danger"
                 size="small"
@@ -502,7 +587,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 type="warning"
                 size="small"
                 class="pcard__badge"
-              >ជិតអស់</el-tag> -->
+              >ជិតអស់</el-tag>
             </div>
             <div class="pcard__name" :title="p.name">{{ p.name }}</div>
             <div class="pcard__meta">

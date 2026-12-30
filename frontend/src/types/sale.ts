@@ -46,6 +46,8 @@ export interface SaleItemCreate {
   product_id: number;
   qty: number;
   discount: number;
+  unit_id: number;
+  price_type: string;
 }
 
 export interface PaymentCreate {

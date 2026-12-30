@@ -3,9 +3,11 @@ package request
 import "scaffold/internal/models"
 
 type SaleItemCreate struct {
-	ProductID int     `json:"product_id" binding:"required"`
-	Qty       float64 `json:"qty" binding:"required,gt=0"`
-	Discount  float64 `json:"discount" binding:"gte=0"`
+	ProductID int              `json:"product_id" binding:"required"`
+	Qty       float64          `json:"qty" binding:"required,gt=0"`
+	Discount  float64          `json:"discount" binding:"gte=0"`
+	UnitID    int              `json:"unit_id"`
+	PriceType models.PriceType `json:"price_type" gorm:"type:enum('SALE','WHOLESALE');not null;default:SALE"`
 }
 
 type PaymentCreate struct {

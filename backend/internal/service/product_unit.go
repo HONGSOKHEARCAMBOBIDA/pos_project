@@ -89,5 +89,27 @@ func (s *productunitservice) GetProductUnit(ctx context.Context, id int) ([]resp
 	if err != nil {
 		return nil, err
 	}
+	var price []models.ProductUnitPrice
+	if err := s.db.WithContext(ctx).
+		Table("product_unit_prices pp").
+		Select(`
+			pp.product_unit_id,
+			pp.price_type,
+			pp.price
+		`).Joins("JOIN product_units pu ON pu.id = pp.product_unit_id").
+		Where("pu.product_id = ?", id).
+		Scan(&price).Error; err != nil {
+		return nil, err
+	}
+	priceMap := map[uint]map[string]float64{}
+	for _, pr := range price {
+		if priceMap[uint(pr.ProductUnitID)] == nil {
+			priceMap[uint(pr.ProductUnitID)] = map[string]float64{}
+		}
+		priceMap[uint(pr.ProductUnitID)][string(pr.PriceType)] = pr.Price
+	}
+	for i := range data {
+		data[i].Prices = priceMap[uint(data[i].ID)]
+	}
 	return data, nil
 }
