@@ -19,9 +19,11 @@ import AppButton from "../components/AppButton.vue";
 import { useAuthStore } from "@/stores/auth.js";
 import { currencyLabel } from "@/composables/currency.js";
 import { ProductUnitResponse } from "@/types/product_unit";
+
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
+
 // same file route as your product page
 const FILE_BASE = import.meta.env.VITE_FILE_BASE_URL ?? "/files";
 const imageUrl = (rel: string | null) => (rel ? `${FILE_BASE}/${rel}` : "");
@@ -31,10 +33,12 @@ const saleId = route.query.sale_id ? Number(route.query.sale_id) : null;
 const isAppend = saleId !== null;
 const existing = ref<SaleDetail | null>(null);
 type PriceType = "SALE" | "WHOLESALE";
+
 type SaleUnit = ProductUnitResponse & {
   prices?: Partial<Record<PriceType | "COST", number>>;
 };
 
+// fetch old order when customer want to add product
 const loadExisting = async () => {
   try {
     const res = await getSale(saleId!);
@@ -147,7 +151,6 @@ const addToCart = async (p: Product) => {
 
   try {
     const res = await getProductUnit(p.id);
-    console.log(res.data.data)
     const units: SaleUnit[] = res.data.data ?? [];
     if (!units.length) return ElMessage.warning("ទំនិញនេះមិនទាន់មានឯកតាទេ");
 
