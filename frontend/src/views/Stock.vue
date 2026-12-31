@@ -142,7 +142,7 @@ onMounted(() => {
   <div class="panel">
     <div class="panel__title">
       <span>ចលនាស្តុក</span>
-      <app-button icon="Edit" @click="openAdjust">កែតម្រូវស្តុក</app-button>
+      <!-- <app-button icon="Edit" @click="openAdjust">កែតម្រូវស្តុក</app-button> -->
     </div>
 
     <div class="panel__body">

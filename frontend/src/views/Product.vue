@@ -46,11 +46,11 @@ const openUnit = (row: Product) => {
 };
 
 const columns = [
-  { prop: "image", label: "រូបភាព", slot: "image", width: 90, align: "center" },
-  { prop: "name", label: "ឈ្មោះ", minWidth: 160 },
-  { prop: "barcode", label: "បារកូដ", minWidth: 130, align: "center"  },
-  { prop: "cateogry_name", label: "ប្រភេទ", minWidth: 120, align: "center"  },
-  { prop: "base_unit_name", label: "ឯកតា(គោល)", minWidth: 120, align: "center"  },
+  { prop: "image", label: "រូបភាព", slot: "image", width: 120, align: "center" },
+  { prop: "name", label: "ឈ្មោះ", minWidth: 160,align:"center",slot:"name" },
+  { prop: "barcode", label: "បារកូដ", minWidth: 130, align: "center",slot:"barcode"  },
+  { prop: "cateogry_name", label: "ប្រភេទ", minWidth: 120, align: "center",slot:"cateogry_name"  },
+  { prop: "base_unit_name", label: "ឯកតា(គោល)", minWidth: 120, align: "center",slot:"base_unit_name"  },
   { prop: "units", label: "ឯកតា និងតម្លៃ", slot: "units", minWidth: 280 },
   {
     prop: "stock_qty",
@@ -59,7 +59,7 @@ const columns = [
     width: 110,
     align: "center",
   },
-  { prop: "branch_name", label: "សាខា", width: 110, align: "center" },
+  { prop: "branch_name", label: "សាខា", width: 110, align: "center",slot:"branch_name" },
 ];
 
 const units = ref<SelectOption[]>([]);
@@ -148,10 +148,10 @@ const form = reactive({
   name: "",
   barcode: "",
   category_id: undefined as number | undefined,
-  cost_price: 0,
-  sale_price: 0,
-  stock_qty: 0,
-  min_stock: 0,
+  // cost_price: 0,
+  // sale_price: 0,
+  // stock_qty: 0,
+  // min_stock: 0,
   branch_id: null,
   base_unit_id: null,
 });
@@ -251,10 +251,10 @@ const submit = async () => {
       // empty string would break the unique index, so send nothing
       barcode: form.barcode.trim() || null,
       category_id: form.category_id ?? null,
-      cost_price: form.cost_price,
-      sale_price: form.sale_price,
-      stock_qty: form.stock_qty,
-      min_stock: form.min_stock,
+      // cost_price: form.cost_price,
+      // sale_price: form.sale_price,
+      // stock_qty: form.stock_qty,
+      // min_stock: form.min_stock,
       image: imageFile.value,
       branch_id: form.branch_id,
       base_unit_id: form.base_unit_id,
@@ -294,15 +294,15 @@ onBeforeUnmount(clearPreview);
   <div class="panel">
     <div class="panel__title">
       <span>ផលិតផល</span>
-      <app-button icon="Plus" @click="openAdd">បន្ថែម</app-button>
+      <app-button icon="Plus" style="background-color: yellow;" @click="openAdd">បន្ថែម</app-button>
     </div>
 
     <div class="panel__body">
       <!-- Filter -->
       <el-form inline @submit.prevent>
         <app-input v-model="search" placeholder="ស្វែងរកតាមឈ្មោះ" clearable @enter="onSearch" />
-        <app-select v-model="branch_id" :options="branches" placeholder="សាខា"></app-select>
-        <app-select v-model="category_id" :options="categories" placeholder="ក្រុមផលិតផល"></app-select>
+        <app-select v-model="branch_id" :options="branches" placeholder="សាខា" clearable></app-select>
+        <app-select v-model="category_id" :options="categories" placeholder="ក្រុមផលិតផល" clearable></app-select>
         <el-form-item>
           <app-button type="primary" icon="Search" @click="onSearch">ស្វែងរក</app-button>
           <app-button icon="RefreshLeft" @click="onReset">កំណត់ឡើងវិញ</app-button>
@@ -312,9 +312,21 @@ onBeforeUnmount(clearPreview);
       <!-- Table -->
       <app-table :data="products" :columns="columns" :loading="loading" :total="total" v-model:current-page="page"
         v-model:page-size="pageSize" show-index @page-change="fetchProducts">
+        <template #name="{row}">
+          <el-text size="large" tag="b">{{ row.name }}</el-text>
+        </template>
+        <template #barcode="{row}">
+          <el-text size="large" tag="b">{{ row.barcode }}</el-text>
+        </template>
+        <template #cateogry_name="{row}">
+          <el-text size="large" tag="b">{{ row.cateogry_name }}</el-text>
+        </template>
+        <template #base_unit_name="{row}">
+          <el-text size="large" tag="b">{{ row.base_unit_name }}</el-text>
+        </template>
         <template #image="{ row }">
           <el-image v-if="row.image" :src="imageUrl(row.image)" :preview-src-list="[imageUrl(row.image)]"
-            preview-teleported fit="cover" style="width: 48px; height: 48px; border-radius: 4px" />
+            preview-teleported fit="cover" style="width: 100px; height: 100px; border-radius: 4px" />
           <span v-else>-</span>
         </template>
 
@@ -347,9 +359,13 @@ onBeforeUnmount(clearPreview);
         </template>
 
         <template #stock="{ row }">
-          <el-tag :type="row.stock_qty <= row.min_stock ? 'danger' : 'success'" size="small">
+          <el-tag :type="row.stock_qty <= row.min_stock ? 'danger' : 'success'" size="large">
             {{ row.stock_qty }} {{ row.base_unit_name }}
           </el-tag>
+        </template>
+
+        <template #branch_name="{row}">
+          <el-text tag="mark" size="large">{{ row.branch_name }}</el-text>
         </template>
 
         <template #actions="{ row }">
@@ -381,7 +397,7 @@ onBeforeUnmount(clearPreview);
           :options="categories" clearable />
         <app-select v-model="form.base_unit_id" label="ឯកតា(គោល)" prop="category_id" placeholder="ជ្រើសរើសឯកតា(គោល)"
           :options="units" clearable />
-        <el-row :gutter="12">
+        <!-- <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="តម្លៃដើម" prop="cost_price">
               <el-input-number v-model="form.cost_price" :min="0" :precision="2" :step="0.5" style="width: 100%" />
@@ -402,7 +418,7 @@ onBeforeUnmount(clearPreview);
               <el-input-number v-model="form.min_stock" :min="0" :precision="2" style="width: 100%" />
             </el-form-item>
           </el-col>
-        </el-row>
+        </el-row> -->
 
         <el-form-item label="រូបភាព">
           <div class="img-upload">

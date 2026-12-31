@@ -7,4 +7,5 @@ type Login struct {
 	base.ModelBaseName
 	AccessToken    string `json:"access_token"`
 	CurrencySymbol string `json:"currency_symbol"`
+	AppName        string `json:"app_name"`
 }

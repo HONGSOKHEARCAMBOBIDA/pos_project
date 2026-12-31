@@ -5,9 +5,11 @@ import type { AuthUser, AuthResponse } from '../types/auth'
 const TOKEN_KEY = 'access_token'
 const CURRENCY_KEY = 'currency_key'
 const USER_KEY = 'user_key'
+const APPNAME_KEY = ' app_name_key'
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref(localStorage.getItem(TOKEN_KEY) || '')
   const currencySymbol = ref(localStorage.getItem(CURRENCY_KEY) || '')
+  const appName = ref(localStorage.getItem(APPNAME_KEY) || '')
   const user = ref(localStorage.getItem(USER_KEY) || '')
 
   const isLoggedIn = computed(() => !!accessToken.value)
@@ -19,9 +21,11 @@ export const useAuthStore = defineStore('auth', () => {
     }
     accessToken.value = data.access_token
     currencySymbol.value = data.currency_symbol
+    appName.value = data.app_name
     user.value = data.name
     localStorage.setItem(TOKEN_KEY, data.access_token)
     localStorage.setItem(CURRENCY_KEY,data.currency_symbol)
+    localStorage.setItem(APPNAME_KEY,data.app_name)
     localStorage.setItem(USER_KEY,data.name)
   }
 
@@ -31,12 +35,14 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = ''
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(CURRENCY_KEY)
+    localStorage.removeItem(APPNAME_KEY)
     localStorage.removeItem(USER_KEY)
   }
 
   return {
     accessToken,
     currencySymbol,
+    appName,
     user,
     isLoggedIn,
     setAuth,

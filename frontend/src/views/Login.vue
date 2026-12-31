@@ -72,25 +72,60 @@ const handleLogin = async (): Promise<void> => {
 </script>
 
 <template>
-  <AppCard title="" shadow="never" :padding="24">
-    <el-form
-      ref="formRef"
-      :model="form"
-      :rules="rules"
-      @submit.prevent="handleLogin"
-    >
-      <AppInput v-model.trim="form.username" label="ឈ្មោះចូលប្រព័ន្ធ" prop="username" />
+  <div class="body">
+    <AppCard title="" shadow="never" :padding="24">
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        @submit.prevent="handleLogin"
+      >
+        <div class="form-title">
+          សូមចូលគណនីរបស់អ្នក
+        </div>
 
-      <AppInput
-        v-model="form.password_hash"
-        label="ពាក្យសម្ងាត់"
-        prop="password_hash"
-        type="password"
-      />
+        <AppInput
+          v-model.trim="form.username"
+          placeholder="គណនី"
+          prop="username"
+        />
 
-      <AppButton  size="small" type="primary" dark :loading-icon="Eleme" :loading="loading" native-type="submit" block>
-        ចូលប្រព័ន្ធ
-      </AppButton>
-    </el-form>
-  </AppCard>
+        <AppInput
+          v-model="form.password_hash"
+          placeholder="ពាក្យសម្ងាត់"
+          prop="password_hash"
+          type="password"
+        />
+
+        <AppButton
+          size="small"
+          type="primary"
+          dark
+          :loading-icon="Eleme"
+          :loading="loading"
+          native-type="submit"
+          block
+        >
+          ចូលប្រព័ន្ធ
+        </AppButton>
+      </el-form>
+    </AppCard>
+  </div>
 </template>
+
+<style scoped>
+.body {
+  min-height: 100vh;
+  background-color: #605ca8;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.form-title {
+  text-align: center;
+  margin-bottom: 20px;
+  font-size: 18px;
+  font-weight: 600;
+}
+</style>

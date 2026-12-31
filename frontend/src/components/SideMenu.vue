@@ -21,7 +21,7 @@ async function handleLogout() {
       <RouterLink to="/user" class="side__item">អ្នកប្រើប្រាស់</RouterLink>
       <RouterLink to="/supplier" class="side__item">អ្នកផ្គត់ផ្គង់</RouterLink>
        <RouterLink to="/purchases" class="side__item">ទិញចូល</RouterLink>
-        <RouterLink to="/stock-movements" class="side__item">ស្តុក</RouterLink>
+        <RouterLink to="/stock-movements" class="side__item">ស្តុក(ចេញ/ចូល)</RouterLink>
       <RouterLink to="/about" class="side__item">អំពីយើង</RouterLink>
       <RouterLink to="/" class="side__item">ការកំណត់</RouterLink>
       <!-- Add new menu items here. -->

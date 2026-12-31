@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"errors"
-	"log"
+	"net/http"
 	"scaffold/internal/models"
 	"scaffold/internal/request"
 	"scaffold/internal/response"
@@ -37,14 +37,17 @@ func (s *authService) Login(ctx context.Context, input request.Login, c *gin.Con
 		return nil, errors.New("អ្នកព្យាយាមចូលច្រើនពេក សូមព្យាយាមម្តងទៀតក្រោយ 10 នាទី")
 	}
 	var user models.User
-	if err := s.db.Select("id,name,username,password_hash").Where("username =?", input.UserName).First(&user).Error; err != nil {
+	if err := s.db.Select("id,name,username,password_hash,branch_id").Where("username =?", input.UserName).First(&user).Error; err != nil {
 		return nil, errors.New("ព័ត៌មានមិនត្រឹមត្រូវ ឬ អ្នកប្រើប្រាស់ត្រូវបានបិទគណនី")
 	}
 	var setting models.Setting
-	if err := s.db.Table("settings s").Select("s.value").Where("s.key =?", "currency_symbol").First(&setting).Error; err != nil {
+	if err := s.db.Table("settings s").Select("s.value").Where("s.key =? AND s.branch_id =?", "currency_symbol", user.BranchID).First(&setting).Error; err != nil {
 		return nil, errors.New("មិនទាន់ដាក់រូបិយប័ណ្ណក្នុងស្ថាប័ន")
 	}
-	log.Println("User Data %w", user)
+	app_name, err := utils.GetSettingValue(c, s.db, "app_name", user.BranchID)
+	if err != nil {
+		utils.ResponseError(c, http.StatusNotFound, "setting app name not found")
+	}
 	if err := bcrypt.CompareHashAndPassword(
 		[]byte(user.PasswordHash),
 		[]byte(input.PasswordHash),
@@ -70,6 +73,7 @@ func (s *authService) Login(ctx context.Context, input request.Login, c *gin.Con
 		ModelBaseName:  user.ModelBaseName,
 		AccessToken:    accessTokenStr,
 		CurrencySymbol: *setting.Value,
+		AppName:        app_name,
 	}
 	return res, nil
 }

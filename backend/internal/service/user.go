@@ -119,7 +119,7 @@ func (s *userservice) GetUser(ctx context.Context, pf request.Pagination, ft map
 			b.id AS branch_id,
 			b.name AS branch_name
 		`).
-		Order("u.id ASC"). // stable pagination
+		Order("u.branch_id ASC"). // stable pagination
 		Offset(offset).
 		Limit(pf.PageSize).
 		Scan(&data).Error

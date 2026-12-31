@@ -331,11 +331,14 @@ func (s *saleservice) VoidSale(ctx context.Context, saleID int) error {
 			if _, err := utils.LockProducts(tx, sale.BranchID, ids); err != nil {
 				return err
 			}
-			// for _, m := range moves {
-			// 	if err := utils.MoveStock(tx, m.ProductID, m.Qty, models.TypeStockMovementIN, refSaleVoid, &sale.ID); err != nil {
-			// 		return err
-			// 	}
-			// }
+			for _, m := range moves {
+				if err := utils.ReverseStockIn(tx, m, refSaleVoid, models.TypeStockMovementIN); err != nil {
+					if errors.Is(err, utils.ErrInsufficientStock) {
+						return ErrStockAlreadyUsed
+					}
+					return err
+				}
+			}
 		}
 
 		if sale.Status == models.StatusSaleCOMPLETED {
@@ -429,8 +432,22 @@ func (s *saleservice) GetSale(ctx context.Context, id int) (*response.SaleDetail
 	detail.SaleDate = utils.FormatDate(detail.SaleDate)
 
 	if err := s.db.WithContext(ctx).Table("sale_items si").
-		Select("si.id, si.product_id, p.name AS product_name, si.qty, si.unit_price, si.discount, si.line_total").
+		Select(`
+		si.id, 
+		si.product_id, 
+		p.name AS product_name, 
+		si.qty, 
+		si.unit_price, 
+		si.discount, 
+		si.line_total,
+		u.name AS product_unit_name,
+		si.factor AS factor,
+		si.base_qty AS base_qty,
+		si.price_type AS price_type
+		`).
 		Joins("JOIN products p ON p.id = si.product_id").
+		Joins("LEFT JOIN product_units pu ON pu.id = si.product_unit_id").
+		Joins("LEFT JOIN units u ON u.id = pu.unit_id").
 		Where("si.sale_id = ?", id).
 		Scan(&detail.Items).Error; err != nil {
 		return nil, err

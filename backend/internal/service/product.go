@@ -30,13 +30,13 @@ func (s *productservice) AddProduct(ctx context.Context, input request.ProductRe
 	defer cancel()
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		newdata := models.Product{
-			Name:              input.Name,
-			Barcode:           input.Barcode,
-			CategoryID:        input.CategoryID,
-			CostPrice:         input.CostPrice,
-			SalePrice:         input.SalePrice,
-			StockQty:          input.StockQty,
-			MinStock:          input.MinStock,
+			Name:       input.Name,
+			Barcode:    input.Barcode,
+			CategoryID: input.CategoryID,
+			// CostPrice:         input.CostPrice,
+			// SalePrice:         input.SalePrice,
+			// StockQty:          input.StockQty,
+			// MinStock:          input.MinStock,
 			Image:             input.Image,
 			ModelBaseBranchID: input.ModelBaseBranchID,
 			BaseUnitID:        input.BaseUnitID,

@@ -3,6 +3,7 @@ package response
 import (
 	"scaffold/internal/models"
 	"scaffold/internal/models/base"
+	responsebase "scaffold/internal/response/base"
 )
 
 type SaleList struct {
@@ -20,13 +21,17 @@ type SaleList struct {
 }
 
 type SaleItem struct {
-	ID          int     `json:"id"`
-	ProductID   int     `json:"product_id"`
-	ProductName string  `json:"product_name"`
-	Qty         float64 `json:"qty"`
-	UnitPrice   float64 `json:"unit_price"`
-	Discount    float64 `json:"discount"`
-	LineTotal   float64 `json:"line_total"`
+	ID          int    `json:"id"`
+	ProductID   int    `json:"product_id"`
+	ProductName string `json:"product_name"`
+	responsebase.ProductUnitBase
+	responsebase.BaseQty
+	responsebase.QtyBase
+	responsebase.Factor
+	PriceType models.PriceType `json:"price_type" gorm:"type:enum('SALE','WHOLESALE');not null;default:SALE"`
+	UnitPrice float64          `json:"unit_price"`
+	Discount  float64          `json:"discount"`
+	LineTotal float64          `json:"line_total"`
 }
 
 type SalePayment struct {

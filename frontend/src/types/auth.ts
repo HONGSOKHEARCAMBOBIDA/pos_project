@@ -10,6 +10,7 @@ export interface AuthResponse {
   id: number
   name: string
   currency_symbol: string
+  app_name: string
 }
 
 export interface RefreshTokenResponse {

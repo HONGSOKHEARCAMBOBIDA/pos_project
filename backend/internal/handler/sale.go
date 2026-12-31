@@ -110,6 +110,19 @@ func (h *SaleHandler) VoidSale(c *gin.Context) {
 	if !ok {
 		return
 	}
+	rolelevel, ok := utils.GetRoleLevel(c)
+	if !ok {
+		return
+	}
+	allowed, err := utils.CheckPermission(rolelevel)
+	if !allowed {
+		utils.ResponseError(c, http.StatusForbidden, "អ្នកមិនមានសិទ្ធិលុបការលក់នេះទេ")
+		return
+	}
+	if err != nil {
+		utils.ResponseError(c, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if err := h.svc.VoidSale(c, id); err != nil {
 		utils.ResponseError(c, http.StatusInternalServerError, err.Error())
 		return

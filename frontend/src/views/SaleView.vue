@@ -13,6 +13,8 @@ import { Branch } from "@/types/branch.js";
 import AppSelect from "@/components/AppSelect.vue";
 import { useAuthStore } from "@/stores/auth.js";
 import { currencyLabel } from "@/composables/currency.js";
+import { pricetypLabel } from "@/composables/pricetype";
+import { methodLabel } from "@/composables/method";
 const router = useRouter();
 const auth = useAuthStore();
 const columns = [
@@ -256,7 +258,16 @@ onMounted(()=>{
         <h4 style="margin: 16px 0 8px">ទំនិញ</h4>
         <el-table :data="detail.items" size="small" border>
           <el-table-column prop="product_name" label="ផលិតផល" min-width="160" />
-          <el-table-column prop="qty" label="ចំនួន" width="80" align="center" />
+          <el-table-column slot="qty" label="ចំនួន" width="80" align="center" >
+            <template #default="{row}">
+              {{ row.qty }} {{ row.product_unit_name }}
+            </template>
+          </el-table-column>
+          <el-table-column slot="price_type" label="ប្រភេទ" width="80" align="center" >
+            <template #default="{row}">
+              {{ pricetypLabel(row.price_type) }} 
+            </template>
+          </el-table-column>
           <el-table-column label="តម្លៃ" width="150" align="right">
             <template #default="{ row }">{{ row.unit_price.toFixed(2)}} {{ currencyLabel(auth.currencySymbol)  }}</template>
           </el-table-column>
@@ -271,7 +282,11 @@ onMounted(()=>{
         <h4 style="margin: 16px 0 8px">ការបង់ប្រាក់</h4>
         <el-table :data="detail.payments" size="small" border>
           <el-table-column prop="paid_at" label="ពេលវេលា" min-width="160" />
-          <el-table-column prop="method" label="វិធីសាស្ត្រ" width="110" />
+          <el-table-column slot="method" label="វិធីសាស្ត្រ" width="110" >
+            <template #default="{ row }">
+              {{ methodLabel(row.method) }}
+            </template>
+          </el-table-column>
           <el-table-column label="ចំនួន" width="120" align="right">
             <template #default="{ row }">{{ row.amount.toFixed(2) }} {{ currencyLabel(auth.currencySymbol)  }}</template>
           </el-table-column>

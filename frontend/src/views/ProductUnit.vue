@@ -197,8 +197,8 @@ onMounted(fetchUnits);
     <div class="panel__title">
       <span>ឯកតាផលិតផល: {{ product.name }}</span>
       <div>
-        <app-button icon="Back" @click="goBack">ត្រឡប់ក្រោយ</app-button>
-        <app-button icon="Plus" :disabled="loading" @click="openAdd">
+        <app-button style="background-color: yellow;" icon="Back" @click="goBack">ត្រឡប់ក្រោយ</app-button>
+        <app-button style="background-color: yellow;" icon="Plus" :disabled="loading" @click="openAdd">
           បន្ថែម
         </app-button>
       </div>

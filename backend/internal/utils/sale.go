@@ -113,7 +113,7 @@ func GetUnitPrice(tx *gorm.DB, productUnitID int, priceType models.PriceType) (f
 
 var ErrInsufficientStock = errors.New("insufficient stock")
 
-func ReverseStockIn(tx *gorm.DB, m models.StockMovement, refType string) error {
+func ReverseStockIn(tx *gorm.DB, m models.StockMovement, refType string, stockType models.TypeStockMovement) error {
 	res := tx.Model(&models.Product{}).
 		Where("id = ? AND stock_qty >= ?", m.ProductID, m.BaseQty).
 		Update("stock_qty", gorm.Expr("stock_qty - ?", m.BaseQty))
@@ -127,7 +127,7 @@ func ReverseStockIn(tx *gorm.DB, m models.StockMovement, refType string) error {
 	return tx.Create(&models.StockMovement{
 		ProductID:         m.ProductID,
 		ProductUnitID:     m.ProductUnitID,
-		Type:              models.TypeStockMovementOUT,
+		Type:              stockType,
 		ReferenceType:     &refType,
 		ReferenceID:       m.ReferenceID,
 		Qty:               m.Qty,

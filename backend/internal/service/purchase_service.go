@@ -255,7 +255,7 @@ func (s *purchaseservice) VoidPurchase(ctx context.Context, id int, roleLevel in
 			return err
 		}
 		for _, m := range moves {
-			if err := utils.ReverseStockIn(tx, m, refPurchaseVoid); err != nil {
+			if err := utils.ReverseStockIn(tx, m, refPurchaseVoid, models.TypeStockMovementOUT); err != nil {
 				if errors.Is(err, utils.ErrInsufficientStock) {
 					return ErrStockAlreadyUsed
 				}

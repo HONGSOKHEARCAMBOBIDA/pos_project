@@ -33,6 +33,7 @@ const emit = defineEmits<{
       style="width: 100%"
       @update:model-value="emit('update:modelValue', $event)"
       filterable
+      clearable
     >
       <el-option
         v-for="opt in options"

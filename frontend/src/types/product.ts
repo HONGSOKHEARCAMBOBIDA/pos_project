@@ -38,10 +38,10 @@ export interface ProductRequestCreate {
   name: string;
   barcode: string | null;
   category_id: number | null;
-  cost_price: number;
-  sale_price: number;
-  stock_qty: number;
-  min_stock: number;
+  // cost_price: number;
+  // sale_price: number;
+  // stock_qty: number;
+  // min_stock: number;
   image?: File | null;
   branch_id: number | null;
   base_unit_id: number | null;

@@ -258,7 +258,7 @@ onMounted(() => {
   <div class="panel">
     <div class="panel__title">
       <span>ការទិញចូល</span>
-      <app-button icon="Plus" @click="openAdd">បន្ថែម</app-button>
+      <app-button style="background-color: yellow;" icon="Plus" @click="openAdd">បន្ថែម</app-button>
     </div>
 
     <div class="panel__body">
