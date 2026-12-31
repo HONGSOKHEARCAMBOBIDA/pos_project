@@ -18,7 +18,7 @@ import type { SelectOption } from "@/types/api.js";
 import { showError } from "@/composables/useErrorHandler";
 
 const columns = [
-  { prop: "key", label: "សោ (Key)", minWidth: 200 },
+  { prop: "key", label: "(Key)", minWidth: 200 },
   { prop: "value", label: "តម្លៃ", minWidth: 250 },
   { prop: "group", label: "ក្រុម", width: 160 },
   { prop: "branch_name", label: "សាខា", width: 200 },

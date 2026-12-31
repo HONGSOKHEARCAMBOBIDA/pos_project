@@ -26,6 +26,7 @@ const rows = computed(() => {
     { label: "តម្លៃសរុប", value: money(d.total) },
     { label: "បង់ប្រាក់រួច", value: money(d.total - d.due_amount) },
     { label: "នៅសល់", value: money(d.due_amount) },
+    { label: "ចំនេញសុទ្ធ", value: money(d.gross_profit) },
   ];
 });
 </script>

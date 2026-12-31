@@ -26,7 +26,8 @@ export interface SaleDialyReport {
   tax: number;
   total: number;
   paid_amount: number;
-  due_amount: number
+  due_amount: number;
+  gross_profit: number
 }
 
 export interface SaleItem {

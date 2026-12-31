@@ -12,6 +12,7 @@ type SaleItem struct {
 	Factor        float64   `json:"factor" gorm:"type:decimal(12,3);not null"`
 	BaseQty       float64   `json:"base_qty" gorm:"type:decimal(12,3);not null"`
 	UnitPrice     float64   `gorm:"column:unit_price;type:decimal(12,2);not null" json:"unit_price"`
+	UnitCost      float64   `gorm:"column:unit_cost;type:decimal(12,2);not null" json:"unit_cost"`
 	Discount      float64   `gorm:"column:discount;type:decimal(12,2);not null;default:0.00" json:"discount"`
 	LineTotal     float64   `gorm:"column:line_total;type:decimal(12,2);not null" json:"line_total"`
 }

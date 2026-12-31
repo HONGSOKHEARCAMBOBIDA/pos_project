@@ -64,5 +64,6 @@ type SaleDailyReport struct {
 	Total        float64         `gorm:"column:total" json:"total"`
 	PaidAmount   float64         `gorm:"column:paid_amount" json:"paid_amount"`
 	ChangeAmount float64         `gorm:"column:change_amount" json:"change_amount"`
-	DueAmount float64 `gorm:"column:due_amount" json:"due_amount"`
+	DueAmount    float64         `gorm:"column:due_amount" json:"due_amount"`
+	GrossProfit  float64         `json:"gross_profit"`
 }

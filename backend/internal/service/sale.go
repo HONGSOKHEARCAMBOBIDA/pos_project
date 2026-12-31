@@ -160,7 +160,10 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 			if err != nil {
 				return err
 			}
-
+			costPrice, err := utils.GetUnitPrice(tx, int(productUnit.ID), models.PriceTypeCOST)
+			if err != nil {
+				return err
+			}
 			gross := utils.Round2(it.Qty * unitPrice)
 			if it.Discount > gross {
 				return ErrInvalidDiscount
@@ -176,6 +179,7 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 				Factor:        productUnit.Factor,
 				BaseQty:       it.Qty * productUnit.Factor,
 				UnitPrice:     unitPrice,
+				UnitCost:      costPrice,
 				Discount:      it.Discount,
 				LineTotal:     line,
 			})
@@ -566,15 +570,23 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 	})
 }
 
-func (s *saleservice) GetSaleDailyReport(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleDailyReport, *models.PaginationMetadata, error) {
+func (s *saleservice) GetSaleDailyReport(
+	ctx context.Context,
+	pf request.Pagination,
+	ft map[string]string,
+	roleLevel int,
+	branchID int,
+) ([]response.SaleDailyReport, *models.PaginationMetadata, error) {
+
 	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
 	defer cancel()
 
 	var data []response.SaleDailyReport
 	var total int64
-	offset := (pf.Page - 1) * pf.PageSize
 
-	q := s.db.WithContext(ctx).Table("sales s").
+	offset := (pf.Page - 1) * pf.PageSize
+	q := s.db.WithContext(ctx).
+		Table("sales s").
 		Joins("LEFT JOIN branches b ON b.id = s.branch_id").
 		Where("s.status = ?", "completed")
 
@@ -583,44 +595,85 @@ func (s *saleservice) GetSaleDailyReport(ctx context.Context, pf request.Paginat
 		if v := ft["branch_id"]; v != "" {
 			q = q.Where("s.branch_id = ?", v)
 		}
+
 	case models.LevelManager, models.LevelCashier:
 		q = q.Where("s.branch_id = ?", branchID)
+
 	default:
 		return nil, nil, errors.New("forbidden")
 	}
+
 	if v := ft["date_from"]; v != "" {
 		q = q.Where("s.sale_date >= ?", v)
 	}
+
 	if v := ft["date_to"]; v != "" {
-		q = q.Where("s.sale_date <= ?", v)
+		q = q.Where(
+			"s.sale_date < DATE_ADD(?, INTERVAL 1 DAY)",
+			v,
+		)
 	}
 
-	const group = "DATE_FORMAT(s.sale_date, '%Y-%m-%d'), s.branch_id, b.name, s.currency"
+	const group = `
+        DATE_FORMAT(s.sale_date, '%Y-%m-%d'),
+        s.branch_id,
+        b.name,
+        s.currency
+    `
 
-	// count the grouped rows, not the individual sales
-	sub := q.Session(&gorm.Session{}).Select("1").Group(group)
-	if err := s.db.WithContext(ctx).Table("(?) AS t", sub).Count(&total).Error; err != nil {
+	sub := q.Session(&gorm.Session{}).
+		Select("1").
+		Group(group)
+
+	if err := s.db.WithContext(ctx).
+		Table("(?) AS t", sub).
+		Count(&total).Error; err != nil {
 		return nil, nil, err
 	}
 
-	err := q.Session(&gorm.Session{}).Select(`
-		DATE_FORMAT(s.sale_date, '%Y-%m-%d') AS sale_date,
-		s.branch_id,
-		b.name AS branch_name,
-		s.currency,
-		COUNT(s.id) AS total_invoice,
-		SUM(s.subtotal) AS subtotal,
-		SUM(s.discount) AS discount,
-		SUM(s.tax) AS tax,
-		SUM(s.total) AS total,
-		SUM(s.paid_amount) AS paid_amount,
-		SUM(s.change_amount) AS change_amount,
-		SUM(GREATEST(s.total - s.paid_amount, 0)) AS due_amount
-		`).
+	itemAgg := s.db.WithContext(ctx).
+		Table("sale_items").
+		Select(`
+            sale_id,
+            SUM(line_total) AS sales_amount,
+            SUM(unit_cost) AS cost_amount
+        `).
+		Group("sale_id")
+
+	// 6. Join aggregated items
+	err := q.Session(&gorm.Session{}).
+		Joins(
+			"LEFT JOIN (?) AS si ON si.sale_id = s.id",
+			itemAgg,
+		).
+		Select(`
+            DATE_FORMAT(s.sale_date, '%Y-%m-%d') AS sale_date,
+            s.branch_id,
+            b.name AS branch_name,
+            s.currency,
+
+            COUNT(s.id) AS total_invoice,
+
+            SUM(s.subtotal) AS subtotal,
+            SUM(s.discount) AS discount,
+            SUM(s.tax) AS tax,
+            SUM(s.total) AS total,
+            SUM(s.paid_amount) AS paid_amount,
+            SUM(s.change_amount) AS change_amount,
+
+            SUM(GREATEST(s.total - s.paid_amount, 0)) AS due_amount,
+
+            SUM(
+                COALESCE(si.sales_amount, 0)
+                - COALESCE(si.cost_amount, 0)
+            ) AS gross_profit
+        `).
 		Group(group).
 		Order("sale_date DESC, s.branch_id, s.currency").
-		Offset(offset).Limit(pf.PageSize).
+		Offset(offset).
+		Limit(pf.PageSize).
 		Scan(&data).Error
+
 	if err != nil {
 		return nil, nil, err
 	}
