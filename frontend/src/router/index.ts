@@ -75,6 +75,16 @@ const router = createRouter({
           name: "stock-movements",
           component: () => import("@/views/Stock.vue"),
         },
+        {
+          path: "/salereport",
+          name: "salereport",
+          component: () => import("@/views/SaleReport.vue"),
+        },
+        {
+          path: "/salereportmonthly",
+          name: "salereportmonthly",
+          component: () => import("@/views/SaleMonthly.vue"),
+        },
       ],
     },
 

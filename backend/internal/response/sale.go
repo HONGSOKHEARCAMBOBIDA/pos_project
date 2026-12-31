@@ -51,3 +51,18 @@ type SaleDetail struct {
 	Items        []SaleItem    `json:"items" gorm:"-"`
 	Payments     []SalePayment `json:"payments" gorm:"-"`
 }
+
+type SaleDailyReport struct {
+	SaleDate     string          `gorm:"column:sale_date" json:"sale_date"`
+	BranchID     int             `gorm:"column:branch_id" json:"branch_id"`
+	BranchName   string          `gorm:"column:branch_name" json:"branch_name"`
+	Currency     models.Currency `gorm:"column:currency" json:"currency"`
+	TotalInvoice int64           `gorm:"column:total_invoice" json:"total_invoice"`
+	Subtotal     float64         `gorm:"column:subtotal" json:"subtotal"`
+	Discount     float64         `gorm:"column:discount" json:"discount"`
+	Tax          float64         `gorm:"column:tax" json:"tax"`
+	Total        float64         `gorm:"column:total" json:"total"`
+	PaidAmount   float64         `gorm:"column:paid_amount" json:"paid_amount"`
+	ChangeAmount float64         `gorm:"column:change_amount" json:"change_amount"`
+	DueAmount float64 `gorm:"column:due_amount" json:"due_amount"`
+}

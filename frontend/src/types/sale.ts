@@ -15,6 +15,20 @@ export interface SaleList {
   status: SaleStatus;
 }
 
+export interface SaleDialyReport {
+  sale_date: string;
+  branch_id: number;
+  branch_name: string;
+  currency: string;
+  total_invoice: number;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  total: number;
+  paid_amount: number;
+  due_amount: number
+}
+
 export interface SaleItem {
   id: number;
   product_id: number;

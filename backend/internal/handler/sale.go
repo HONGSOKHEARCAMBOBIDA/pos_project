@@ -66,6 +66,72 @@ func (h *SaleHandler) GetSale(c *gin.Context) {
 	utils.RespondDate(c, http.StatusOK, data)
 }
 
+func (h *SaleHandler) GetSaleDailyReport(c *gin.Context) {
+	roleLevel, ok := utils.GetRoleLevel(c)
+	if !ok {
+		return
+	}
+	branchID, ok := utils.GetBranchID(c)
+	if !ok {
+		return
+	}
+	page, pageSize := utils.GetPagination(c)
+	filter := map[string]string{
+		"date_from": c.Query("date_from"),
+		"date_to":   c.Query("date_to"),
+		"branch_id": c.Query("branch_id"),
+	}
+
+	data, meta, err := h.svc.GetSaleDailyReport(
+		c.Request.Context(),
+		request.Pagination{
+			Page:     page,
+			PageSize: pageSize,
+		},
+		filter, roleLevel, branchID,
+	)
+
+	if err != nil {
+		utils.ResponseError(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	utils.ResponsePagination(c, http.StatusOK, data, meta)
+}
+
+func (h *SaleHandler) GetSaleMonthlyReport(c *gin.Context) {
+	roleLevel, ok := utils.GetRoleLevel(c)
+	if !ok {
+		return
+	}
+	branchID, ok := utils.GetBranchID(c)
+	if !ok {
+		return
+	}
+	page, pageSize := utils.GetPagination(c)
+	filter := map[string]string{
+		"date_from": c.Query("date_from"),
+		"date_to":   c.Query("date_to"),
+		"branch_id": c.Query("branch_id"),
+	}
+
+	data, meta, err := h.svc.GetSaleMonthlyReport(
+		c.Request.Context(),
+		request.Pagination{
+			Page:     page,
+			PageSize: pageSize,
+		},
+		filter, roleLevel, branchID,
+	)
+
+	if err != nil {
+		utils.ResponseError(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	utils.ResponsePagination(c, http.StatusOK, data, meta)
+}
+
 func (h *SaleHandler) CreateSale(c *gin.Context) {
 	userID, ok := utils.GetUserID(c)
 	if !ok {

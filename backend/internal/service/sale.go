@@ -46,6 +46,8 @@ type SaleService interface {
 	AddPayment(ctx context.Context, saleID int, input request.SalePaymentCreate) error
 	VoidSale(ctx context.Context, saleID int) error
 	AddItems(ctx context.Context, saleID int, input request.SaleItemsAdd) error
+	GetSaleDailyReport(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleDailyReport, *models.PaginationMetadata, error)
+	GetSaleMonthlyReport(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleDailyReport, *models.PaginationMetadata, error)
 }
 
 type saleservice struct {
@@ -562,4 +564,136 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 		return tx.Model(&models.Sale{}).Where("id = ?", sale.ID).
 			Updates(map[string]interface{}{"subtotal": subtotal, "total": total}).Error
 	})
+}
+
+func (s *saleservice) GetSaleDailyReport(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleDailyReport, *models.PaginationMetadata, error) {
+	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
+	defer cancel()
+
+	var data []response.SaleDailyReport
+	var total int64
+	offset := (pf.Page - 1) * pf.PageSize
+
+	q := s.db.WithContext(ctx).Table("sales s").
+		Joins("LEFT JOIN branches b ON b.id = s.branch_id").
+		Where("s.status = ?", "completed")
+
+	switch roleLevel {
+	case models.LevelAdmin:
+		if v := ft["branch_id"]; v != "" {
+			q = q.Where("s.branch_id = ?", v)
+		}
+	case models.LevelManager, models.LevelCashier:
+		q = q.Where("s.branch_id = ?", branchID)
+	default:
+		return nil, nil, errors.New("forbidden")
+	}
+	if v := ft["date_from"]; v != "" {
+		q = q.Where("s.sale_date >= ?", v)
+	}
+	if v := ft["date_to"]; v != "" {
+		q = q.Where("s.sale_date <= ?", v)
+	}
+
+	const group = "DATE_FORMAT(s.sale_date, '%Y-%m-%d'), s.branch_id, b.name, s.currency"
+
+	// count the grouped rows, not the individual sales
+	sub := q.Session(&gorm.Session{}).Select("1").Group(group)
+	if err := s.db.WithContext(ctx).Table("(?) AS t", sub).Count(&total).Error; err != nil {
+		return nil, nil, err
+	}
+
+	err := q.Session(&gorm.Session{}).Select(`
+		DATE_FORMAT(s.sale_date, '%Y-%m-%d') AS sale_date,
+		s.branch_id,
+		b.name AS branch_name,
+		s.currency,
+		COUNT(s.id) AS total_invoice,
+		SUM(s.subtotal) AS subtotal,
+		SUM(s.discount) AS discount,
+		SUM(s.tax) AS tax,
+		SUM(s.total) AS total,
+		SUM(s.paid_amount) AS paid_amount,
+		SUM(s.change_amount) AS change_amount,
+		SUM(GREATEST(s.total - s.paid_amount, 0)) AS due_amount
+		`).
+		Group(group).
+		Order("sale_date DESC, s.branch_id, s.currency").
+		Offset(offset).Limit(pf.PageSize).
+		Scan(&data).Error
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for i := range data {
+		data[i].SaleDate = utils.FormatDate(data[i].SaleDate)
+	}
+
+	return data, utils.BuildPaginationMeta(pf, total), nil
+}
+
+func (s *saleservice) GetSaleMonthlyReport(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleDailyReport, *models.PaginationMetadata, error) {
+	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
+	defer cancel()
+
+	var data []response.SaleDailyReport
+	var total int64
+	offset := (pf.Page - 1) * pf.PageSize
+
+	q := s.db.WithContext(ctx).Table("sales s").
+		Joins("LEFT JOIN branches b ON b.id = s.branch_id").
+		Where("s.status = ?", "completed")
+
+	switch roleLevel {
+	case models.LevelAdmin:
+		if v := ft["branch_id"]; v != "" {
+			q = q.Where("s.branch_id = ?", v)
+		}
+	case models.LevelManager, models.LevelCashier:
+		q = q.Where("s.branch_id = ?", branchID)
+	default:
+		return nil, nil, errors.New("forbidden")
+	}
+	if v := ft["date_from"]; v != "" {
+		q = q.Where("s.sale_date >= ?", v)
+	}
+	if v := ft["date_to"]; v != "" {
+		q = q.Where("s.sale_date <= ?", v)
+	}
+
+	const group = "DATE_FORMAT(s.sale_date, '%Y-%m'), s.branch_id, b.name, s.currency"
+
+	// count the grouped rows, not the individual sales
+	sub := q.Session(&gorm.Session{}).Select("1").Group(group)
+	if err := s.db.WithContext(ctx).Table("(?) AS t", sub).Count(&total).Error; err != nil {
+		return nil, nil, err
+	}
+
+	err := q.Session(&gorm.Session{}).Select(`
+		DATE_FORMAT(s.sale_date, '%Y-%m') AS sale_date,
+		s.branch_id,
+		b.name AS branch_name,
+		s.currency,
+		COUNT(s.id) AS total_invoice,
+		SUM(s.subtotal) AS subtotal,
+		SUM(s.discount) AS discount,
+		SUM(s.tax) AS tax,
+		SUM(s.total) AS total,
+		SUM(s.paid_amount) AS paid_amount,
+		SUM(s.change_amount) AS change_amount,
+		SUM(GREATEST(s.total - s.paid_amount, 0)) AS due_amount
+		`).
+		Group(group).
+		Order("sale_date DESC, s.branch_id, s.currency").
+		Offset(offset).Limit(pf.PageSize).
+		Scan(&data).Error
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for i := range data {
+		data[i].SaleDate = utils.FormatDate(data[i].SaleDate)
+	}
+
+	return data, utils.BuildPaginationMeta(pf, total), nil
 }

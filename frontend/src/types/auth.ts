@@ -11,6 +11,7 @@ export interface AuthResponse {
   name: string
   currency_symbol: string
   app_name: string
+  phone: string
 }
 
 export interface RefreshTokenResponse {

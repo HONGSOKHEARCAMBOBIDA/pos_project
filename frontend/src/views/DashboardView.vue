@@ -26,7 +26,7 @@ const rows = computed<Row[]>(() => {
   <section class="panel">
     <div class="panel__title">
       <span>System health</span>
-      <el-button size="small" :loading="app.loading" @click="app.checkHealth(false)">Refresh</el-button>
+      <el-button style="background-color: yellow;" size="small" :loading="app.loading" @click="app.checkHealth(false)">Refresh</el-button>
     </div>
     <div class="panel__body">
       <el-table :data="rows" border size="small" style="width: 100%">

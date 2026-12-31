@@ -95,7 +95,7 @@ func (s *settingservice) GetSetting(ctx context.Context, pf request.Pagination, 
 	}
 	err := base.Session(&gorm.Session{}).
 		Select("s.id AS id, s.`key` AS `key`, s.`value` AS `value`, s.`group` AS `group`, b.id AS branch_id, b.name AS branch_name").
-		Order("s.id DESC").
+		Order("s.branch_id DESC").
 		Offset(offset).
 		Limit(pf.PageSize).
 		Scan(&data).Error

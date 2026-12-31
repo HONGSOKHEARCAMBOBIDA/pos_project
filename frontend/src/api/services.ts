@@ -48,7 +48,8 @@ export const updateCustomer = (id: number, data: CustomerRequestUpdate) => api.p
 export const getCustomer = (params: CustomerFilter) => api.get('view.customer', { params })
 
 export const getSales = (params: SaleFilter) => api.get('sales', { params })
-
+export const getSaleDaily = (params: SaleFilter) => api.get('sale.daily',{params})
+export const getSaleMonthly = (params: SaleFilter) => api.get('sale.monthly',{params})
 export const getSale = (id: number) => api.get(`/sales/${id}`);
 export const addSale = (data: SaleRequestCreate) => api.post("/sales", data);
 export const addSalePayment = (id: number, data: PaymentCreate) => api.post(`/sales/${id}/payments`, data);

@@ -78,6 +78,8 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		protected.GET("view.customer", customerHandler.GetCustomer)
 		protected.GET("sales", saleHandler.GetSales)
 		protected.GET("sales/:id", saleHandler.GetSale)
+		protected.GET("sale.daily", saleHandler.GetSaleDailyReport)
+		protected.GET("sale.monthly", saleHandler.GetSaleMonthlyReport)
 		protected.POST("sales", saleHandler.CreateSale)
 		protected.POST("sales/:id/payments", saleHandler.AddPayment)
 		protected.PUT("sales/:id/void", saleHandler.VoidSale)

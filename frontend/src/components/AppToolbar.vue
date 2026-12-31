@@ -14,7 +14,7 @@ const label = computed(() => {
 
 <template>
   <header class="toolbar">
-    <span class="toolbar__name">POS</span>
+    <span class="toolbar__name">{{ auth.appName }}</span>
     <span class="toolbar__name" style="color: yellow;" >រូបិយប័ណ្ណដែលកំពុងប្រើៈ {{currencyLabel(auth.currencySymbol)}}</span>
     <span class="toolbar__status">
       <i class="led" :class="`led--${app.backendStatus}`"></i>
