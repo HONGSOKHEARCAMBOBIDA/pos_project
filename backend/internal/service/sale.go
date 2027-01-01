@@ -105,14 +105,11 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 		}
 	}
 
-	var paid float64
 	for _, p := range input.Payments {
 		if p.Amount <= 0 {
 			return 0, ErrInvalidPayment
 		}
-		paid += p.Amount
 	}
-	paid = utils.Round2(paid)
 
 	var saleID int
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -128,15 +125,20 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 			}
 		}
 
-		currency, err := utils.GetSettingValue(ctx, tx, "currency_symbol", branchID)
+		setting, err := utils.GetSettingValue(ctx, tx, "currency_symbol", branchID)
 		if err != nil {
 			return err
 		}
-		switch currency {
-		case "USD", "KHR":
-		default:
+		currency := models.Currency(setting)
+		if currency != "USD" && currency != "KHR" {
 			return ErrInvalidCurrency
 		}
+
+		exchangeRate, err := utils.GetExchangeRate(ctx, branchID, tx)
+		if err != nil {
+			return err
+		}
+		rate := exchangeRate.UsdToKhr
 
 		if _, err := utils.LockProducts(tx, branchID, ids); err != nil {
 			return err
@@ -165,6 +167,7 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 			if err != nil {
 				return err
 			}
+
 			gross := utils.Round2(it.Qty * unitPrice)
 			if it.Discount > gross {
 				return ErrInvalidDiscount
@@ -192,6 +195,28 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 			return ErrInvalidTotal
 		}
 
+		// Convert every payment to the sale currency
+		var paid float64
+		pays := make([]models.Payment, 0, len(input.Payments))
+		for _, p := range input.Payments {
+			cur := models.Currency(p.Currency)
+			value, err := utils.Convert(p.Amount, cur, currency, rate)
+			if err != nil {
+				return err
+			}
+			paid += value
+			pays = append(pays, models.Payment{
+				Method:       p.Method,
+				Amount:       p.Amount,
+				Currency:     cur,
+				ExchangeRate: rate,
+				BaseAmount:   value,
+				PaidAt:       utils.DateTime(),
+			})
+		}
+		paid = utils.Round2(paid)
+
+		// Not fully paid means debt, which needs a customer
 		status := models.StatusSaleCOMPLETED
 		change := 0.0
 		if paid >= total {
@@ -213,7 +238,8 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 			Total:             total,
 			PaidAmount:        paid,
 			ChangeAmount:      change,
-			Currency:          models.Currency(currency),
+			Currency:          currency,
+			ExchangeRate:      rate,
 			Status:            status,
 			ModelBaseBranchID: base.ModelBaseBranchID{BranchID: branchID},
 		}
@@ -237,15 +263,9 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 			}
 		}
 
-		if len(input.Payments) > 0 {
-			pays := make([]models.Payment, 0, len(input.Payments))
-			for _, p := range input.Payments {
-				pays = append(pays, models.Payment{
-					SaleID: uint(sale.ID),
-					Method: p.Method,
-					Amount: p.Amount,
-					PaidAt: utils.DateTime(),
-				})
+		if len(pays) > 0 {
+			for i := range pays {
+				pays[i].SaleID = uint(sale.ID)
 			}
 			if err := tx.Create(&pays).Error; err != nil {
 				return err
@@ -461,7 +481,7 @@ func (s *saleservice) GetSale(ctx context.Context, id int) (*response.SaleDetail
 	}
 
 	if err := s.db.WithContext(ctx).Table("payments").
-		Select("id, method, amount, paid_at").
+		Select("id, method, amount, paid_at,currency").
 		Where("sale_id = ?", id).Order("id ASC").
 		Scan(&detail.Payments).Error; err != nil {
 		return nil, err

@@ -11,8 +11,10 @@ type SaleItemCreate struct {
 }
 
 type PaymentCreate struct {
-	Method models.Method `json:"method" binding:"required,oneof=cash bank card"`
-	Amount float64       `json:"amount" binding:"required,gt=0"`
+	Method     models.Method   `json:"method" binding:"required,oneof=cash bank card"`
+	Amount     float64         `json:"amount" binding:"required,gt=0"`
+	Currency   models.Currency `gorm:"column:currency;type:enum('USD','KHR');not null;default:USD" json:"currency"`
+	BaseAmount float64         `json:"base_amount" gorm:"type:decimal(12,2);not null;default:0"`
 }
 
 type SaleRequestCreate struct {

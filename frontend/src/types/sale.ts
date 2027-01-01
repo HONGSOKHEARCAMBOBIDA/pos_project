@@ -45,6 +45,7 @@ export interface SalePayment {
   method: PayMethod;
   amount: number;
   paid_at: string;
+  currency: Currency
 }
 
 export interface SaleDetail extends SaleList {
@@ -68,6 +69,7 @@ export interface SaleItemCreate {
 export interface PaymentCreate {
   method: PayMethod;
   amount: number;
+  currency: Currency
 }
 
 export interface SaleRequestCreate {

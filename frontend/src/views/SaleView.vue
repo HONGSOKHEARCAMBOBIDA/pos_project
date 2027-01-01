@@ -288,7 +288,7 @@ onMounted(()=>{
             </template>
           </el-table-column>
           <el-table-column label="ចំនួន" width="120" align="right">
-            <template #default="{ row }">{{ row.amount.toFixed(2) }} {{ currencyLabel(auth.currencySymbol)  }}</template>
+            <template #default="{ row }">{{ row.amount.toFixed(2) }} {{ currencyLabel(row.currency)  }}</template>
           </el-table-column>
         </el-table>
       </template>

@@ -14,7 +14,7 @@ import {
 import { showError } from "@/composables/useErrorHandler";
 import type { Product } from "@/types/product";
 import type { Customer } from "@/types/customer";
-import type { PayMethod, SaleDetail } from "@/types/sale";
+import type { Currency, PayMethod, SaleDetail } from "@/types/sale";
 import AppButton from "../components/AppButton.vue";
 import { useAuthStore } from "@/stores/auth.js";
 import { currencyLabel } from "@/composables/currency.js";
@@ -69,7 +69,7 @@ interface CartLine {
 const cart = ref<CartLine[]>([]);
 const customerId = ref<number | null>(null);
 const discount = ref(0);
-const payments = ref<{ method: PayMethod; amount: number }[]>([]);
+const payments = ref<{ method: PayMethod; amount: number,currency: Currency }[]>([]);
 const submitting = ref(false);
 
 /* ---------- products panel (right side) ---------- */
@@ -211,11 +211,11 @@ const due = computed(() => Math.max(grandTotal.value - paidTotal.value, 0));
 // const change = computed(() => Math.max(paidTotal.value - grandTotal.value, 0));
 
 const addPaymentRow = () =>
-  payments.value.push({ method: "cash", amount: Number(due.value.toFixed(2)) });
+  payments.value.push({ method: "cash", amount: Number(due.value.toFixed(2)),currency:"USD" });
 const removePaymentRow = (i: number) => payments.value.splice(i, 1);
 const payFullCash = () => {
   payments.value = [
-    { method: "cash", amount: Number(grandTotal.value.toFixed(2)) },
+    { method: "cash", amount: Number(grandTotal.value.toFixed(2)),currency:"USD"  },
   ];
 };
 
@@ -505,6 +505,10 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 <el-option value="bank" label="ធនាគារ" />
                 <el-option value="card" label="កាត" />
               </el-select>
+            <el-select v-model="p.currency" style="width: 120px">
+                <el-option value="KHR" label="រៀល" />
+                <el-option value="USD" label="ដុល្លា" />
+              </el-select>
               <el-input-number
                 v-model="p.amount"
                 :min="0"
@@ -594,7 +598,6 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
             </div>
             <div class="pcard__name" :title="p.name">{{ p.name }}</div>
             <div class="pcard__meta">
-              <b>{{ p.sale_price }} {{ currencyLabel(p.currency_symbol) }}</b>
               <span>ស្តុក {{ p.stock_qty }}</span>
             </div>
           </div>

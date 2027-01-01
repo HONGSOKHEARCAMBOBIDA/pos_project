@@ -35,10 +35,11 @@ type SaleItem struct {
 }
 
 type SalePayment struct {
-	ID     int           `json:"id"`
-	Method models.Method `json:"method"`
-	Amount float64       `json:"amount"`
-	PaidAt string        `json:"paid_at"`
+	ID       int           `json:"id"`
+	Method   models.Method `json:"method"`
+	Amount   float64       `json:"amount"`
+	PaidAt   string        `json:"paid_at"`
+	Currency models.Currency
 }
 
 type SaleDetail struct {
