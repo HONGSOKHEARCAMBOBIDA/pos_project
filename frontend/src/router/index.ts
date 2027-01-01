@@ -61,6 +61,16 @@ const router = createRouter({
           component: () => import("@/views/SaleView.vue"),
         },
         {
+          path: "salespending",
+          name: "salespending",
+          component: () => import("@/views/SaleViewPending.vue"),
+        },
+        {
+          path: "payment",
+          name: "payment",
+          component: () => import("@/views/Payment.vue"),
+        },
+        {
           path: "sales/new",
           name: "sales/new",
           component: () => import("@/views/SaleCreateView.vue"),

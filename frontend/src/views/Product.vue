@@ -47,18 +47,20 @@ const openUnit = (row: Product) => {
 
 const columns = [
   { prop: "image", label: "រូបភាព", slot: "image", width: 120, align: "center" },
-  { prop: "name", label: "ឈ្មោះ", minWidth: 160,align:"center",slot:"name" },
   { prop: "barcode", label: "បារកូដ", minWidth: 130, align: "center",slot:"barcode"  },
-  { prop: "cateogry_name", label: "ប្រភេទ", minWidth: 120, align: "center",slot:"cateogry_name"  },
-  { prop: "base_unit_name", label: "ឯកតា(គោល)", minWidth: 120, align: "center",slot:"base_unit_name"  },
-  { prop: "units", label: "ឯកតា និងតម្លៃ", slot: "units", minWidth: 280 },
+  { prop: "name", label: "ឈ្មោះ", minWidth: 160,align:"center",slot:"name" },
+  
+  { prop: "cateogry_name", label: "ក្រុមផលិតផល", minWidth: 120, align: "center",slot:"cateogry_name"  },
   {
     prop: "stock_qty",
-    label: "ស្តុក",
+    label: "ចំនួន",
     slot: "stock",
     width: 110,
     align: "center",
   },
+  { prop: "base_unit_name", label: "ឯកតា(គោល)", minWidth: 120, align: "center",slot:"base_unit_name"  },
+  { prop: "units", label: "ឯកតា និងតម្លៃ", slot: "units", minWidth: 280 },
+
   { prop: "branch_name", label: "សាខា", width: 110, align: "center",slot:"branch_name" },
 ];
 
@@ -311,18 +313,18 @@ onBeforeUnmount(clearPreview);
 
       <!-- Table -->
       <app-table :data="products" :columns="columns" :loading="loading" :total="total" v-model:current-page="page"
-        v-model:page-size="pageSize" show-index @page-change="fetchProducts">
+        v-model:page-size="pageSize"  @page-change="fetchProducts">
         <template #name="{row}">
-          <el-text size="large" tag="b">{{ row.name }}</el-text>
+          <el-text style="color: black;" size="large" tag="b">{{ row.name }}</el-text>
         </template>
         <template #barcode="{row}">
-          <el-text size="large" tag="b">{{ row.barcode }}</el-text>
+          <el-text style="color: black;" size="large" tag="b">{{ row.barcode }}</el-text>
         </template>
         <template #cateogry_name="{row}">
-          <el-text size="large" tag="b">{{ row.cateogry_name }}</el-text>
+          <el-text style="color: black;" size="large" tag="b">{{ row.cateogry_name }}</el-text>
         </template>
         <template #base_unit_name="{row}">
-          <el-text size="large" tag="b">{{ row.base_unit_name }}</el-text>
+          <el-text style="color: black;" size="large" tag="b">{{ row.base_unit_name }}</el-text>
         </template>
         <template #image="{ row }">
           <el-image v-if="row.image" :src="imageUrl(row.image)" :preview-src-list="[imageUrl(row.image)]"

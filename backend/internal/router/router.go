@@ -56,6 +56,8 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	unitHandler := handler.NewUnitHandler(service.NewUnitService(db))
 	productunitHandler := handler.NewProductUnitHandler(service.NewProductUnitService(db))
 	productunitpriceHandler := handler.NewProductUnitPriceHandler(service.NewProductUnitPriceService(db))
+	paymentHandler := handler.NewPaymentHandler(service.NewPaymentService(db))
+	exchangerateHandler := handler.NewExchangeRateHandler(service.NewExchangeRateService(db))
 	v1 := r.Group("/api/v1")
 	v1.GET("/health", health.Check)
 	r.Static("/files", storageDir)
@@ -77,6 +79,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		protected.PUT("update.customer/:id", customerHandler.UpdateCustomer)
 		protected.GET("view.customer", customerHandler.GetCustomer)
 		protected.GET("sales", saleHandler.GetSales)
+		protected.GET("sales.pending", saleHandler.GetSalesPending)
 		protected.GET("sales/:id", saleHandler.GetSale)
 		protected.GET("sale.daily", saleHandler.GetSaleDailyReport)
 		protected.GET("sale.monthly", saleHandler.GetSaleMonthlyReport)
@@ -106,6 +109,9 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		protected.GET("product.unit.price/:id", productunitpriceHandler.GetProductUnitPrices)
 		protected.POST("product.unit.price", productunitpriceHandler.AddProductUnitPrice)
 		protected.PUT("product.unit.price/:id", productunitpriceHandler.UpdateProductUnitPrice)
+		protected.GET("payment", paymentHandler.GetPayments)
+		protected.POST("exchange.rate", exchangerateHandler.AddExchangeRate)
+		protected.GET("exchange.rate", exchangerateHandler.GetExchangeRate)
 	}
 	return r
 }

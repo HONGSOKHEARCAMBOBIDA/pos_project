@@ -13,6 +13,8 @@ import type { PurchaseFilter, PurchaseRequestCreate, StockMovementFilter } from 
 import { Unit } from "@/types/unit";
 import { ProductUnitRequestCreate, ProductUnitRequestUpdate, ProductUnitResponse } from "@/types/product_unit";
 import { ProductUnitPriceRequestCreate, ProductUnitPriceRequestUpdate } from "@/types/product_unit_price";
+import { PaymentFilter } from "@/types/payment";
+import { ExchangeRateRequestCreate } from "@/types/exchange_rate";
 const toFormData = (data: Record<string, any>) => {
   const fd = new FormData();
   Object.entries(data).forEach(([k, v]) => {
@@ -48,8 +50,9 @@ export const updateCustomer = (id: number, data: CustomerRequestUpdate) => api.p
 export const getCustomer = (params: CustomerFilter) => api.get('view.customer', { params })
 
 export const getSales = (params: SaleFilter) => api.get('sales', { params })
-export const getSaleDaily = (params: SaleFilter) => api.get('sale.daily',{params})
-export const getSaleMonthly = (params: SaleFilter) => api.get('sale.monthly',{params})
+export const getSalesPending = (params: SaleFilter) => api.get('sales.pending', { params })
+export const getSaleDaily = (params: SaleFilter) => api.get('sale.daily', { params })
+export const getSaleMonthly = (params: SaleFilter) => api.get('sale.monthly', { params })
 export const getSale = (id: number) => api.get(`/sales/${id}`);
 export const addSale = (data: SaleRequestCreate) => api.post("/sales", data);
 export const addSalePayment = (id: number, data: PaymentCreate) => api.post(`/sales/${id}/payments`, data);
@@ -86,3 +89,8 @@ export const updateProductUnit = (id: number, data: ProductUnitRequestUpdate) =>
 export const getProductUnitPrice = (id: number) => api.get(`product.unit.price/${id}`)
 export const addProductUnitPrice = (data: ProductUnitPriceRequestCreate) => api.post("product.unit.price", data)
 export const updateProductUnitPrice = (id: number, data: ProductUnitPriceRequestUpdate) => api.put(`product.unit.price/${id}`, data)
+
+export const getPayment = (params: PaymentFilter) => api.get('payment', { params })
+
+export const addExchangeRate = (data: ExchangeRateRequestCreate) => api.post("exchange.rate",data)
+export const getExchangeRate = () => api.get("exchange.rate")

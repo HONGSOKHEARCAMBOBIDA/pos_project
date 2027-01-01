@@ -163,7 +163,7 @@ func (s *productservice) GetProduct(ctx context.Context, pf request.Pagination, 
 		b.name AS branch_name,
 		p.base_unit_id AS base_unit_id,
 		u.name AS base_unit_name
-	`).Order("c.id DESC").Offset(offset).Limit(pf.PageSize).Scan(&data).Error
+	`).Order("b.id DESC").Offset(offset).Limit(pf.PageSize).Scan(&data).Error
 	if err != nil {
 		return nil, nil, err
 	}

@@ -129,3 +129,27 @@ const handleLogin = async (): Promise<void> => {
   font-weight: 600;
 }
 </style>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  height: 32px;
+  background: var(--navy);
+  color: #fff;
+  border-bottom: 1px solid var(--navy-dark);
+}
+.toolbar__name { font-weight: bold; }
+.toolbar__status { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.led {
+  width: 10px;
+  height: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.5);
+  background: #9aa3ad;
+}
+.led--online { background: #3fae49; }
+.led--offline { background: #d23b3b; }
+</style>

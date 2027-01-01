@@ -26,6 +26,8 @@ async function handleLogout() {
       <RouterLink to="/" class="side__item">ការកំណត់</RouterLink>
       <RouterLink to="/salereport" class="side__item">របាយការណ៍លក់ប្រចាំថ្ងៃ</RouterLink>
       <RouterLink to="/salereportmonthly" class="side__item">របាយការណ៍លក់ប្រចាំខែ</RouterLink>
+      <RouterLink to="/salespending" class="side__item">របាយការណ៍លក់ជំពាក់</RouterLink>
+      <RouterLink to="/payment" class="side__item">របាយការណ៍ទូទាត់</RouterLink>
       <!-- Add new menu items here. -->
     </div>
 
