@@ -1,0 +1,1 @@
+export type PriceType = "SALE" | "WHOLESALE";

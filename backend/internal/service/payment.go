@@ -70,13 +70,15 @@ func (s *paymentservice) GetPayments(ctx context.Context, pf request.Pagination,
     s.status,
     s.total,
     s.paid_amount,
+	s.change_amount AS change_amount,
     c.name AS customer_name,
     u.name AS cashier_name,
     b.id AS branch_id,
     b.name AS branch_name,
     p.method,
     p.amount,
-    p.paid_at
+    p.paid_at,
+	p.currency AS payment_currency
 		`).
 		Order("p.paid_at DESC, p.id DESC").Offset(offset).Limit(pf.PageSize).Scan(&data).Error
 	if err != nil {

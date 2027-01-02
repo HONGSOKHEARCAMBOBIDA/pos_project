@@ -95,6 +95,31 @@ const router = createRouter({
           name: "salereportmonthly",
           component: () => import("@/views/SaleMonthly.vue"),
         },
+        {
+          path: "/salereportyear",
+          name: "salereportyear",
+          component: () => import("@/views/SaleYearly.vue"),
+        },
+        {
+          path: "/report/top-selling",
+          name: "report/top-selling",
+          component: () => import("@/views/TopSellingProduct.vue"),
+        },
+        {
+          path: "/report/top-revenue",
+          name: "report/top-revenue",
+          component: () => import("@/views/TopRevenueProduct.vue"),
+        },
+        {
+          path: "/report/top-profit",
+          name: "report/top-profit",
+          component: () => import("@/views/TopProfitProduct.vue"),
+        },
+        {
+          path: "/report/top-category",
+          name: "report/top-category",
+          component: () => import("@/views/TopSellingCategory.vue"),
+        },
       ],
     },
 

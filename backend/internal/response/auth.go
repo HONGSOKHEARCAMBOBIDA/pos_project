@@ -9,4 +9,5 @@ type Login struct {
 	CurrencySymbol string `json:"currency_symbol"`
 	AppName        string `json:"app_name"`
 	Phone          string `json:"phone"`
+	Themnavy       string `json:"theme_navy"`
 }

@@ -29,6 +29,7 @@ const columns = [
   { prop: "amount", label: "ចំនួនបង់", slot: "amount", width: 130, align: "right" },
   { prop: "total", label: "សរុបវិក្កយបត្រ", slot: "total", width: 130, align: "right" },
   { prop: "paid_amount", label: "បានបង់សរុប", slot: "paid", width: 130, align: "right" },
+  {  label: "លុយអាប់", slot: "change_amount", width: 130, align: "right" },
   { prop: "status", label: "ស្ថានភាព", slot: "status", width: 120, align: "center" },
   { prop: "branch_name", label: "សាខា", width: 120, align: "center" },
 ];
@@ -142,20 +143,20 @@ const openPay = async (row: Payment) => {
   }
 };
 
-const submitPay = async () => {
-  if (!payTargetId.value || payForm.amount <= 0) return;
-  paying.value = true;
-  try {
-    await addSalePayment(payTargetId.value, { method: payForm.method, amount: payForm.amount });
-    ElMessage.success("បានបង់ប្រាក់ដោយជោគជ័យ");
-    payVisible.value = false;
-    await fetchPayments();
-  } catch (e) {
-    showError(e);
-  } finally {
-    paying.value = false;
-  }
-};
+// const submitPay = async () => {
+//   if (!payTargetId.value || payForm.amount <= 0) return;
+//   paying.value = true;
+//   try {
+//     await addSalePayment(payTargetId.value, { method: payForm.method, amount: payForm.amount });
+//     ElMessage.success("បានបង់ប្រាក់ដោយជោគជ័យ");
+//     payVisible.value = false;
+//     await fetchPayments();
+//   } catch (e) {
+//     showError(e);
+//   } finally {
+//     paying.value = false;
+//   }
+// };
 
 /* ---------- void the whole invoice ---------- */
 const onVoid = async (row: Payment) => {
@@ -224,13 +225,14 @@ onMounted(() => {
         v-model:page-size="pageSize"
         show-index
         @page-change="fetchPayments"
-        actions-width="340"
+        actions-width="240"
       >
         <template #customer="{ row }">{{ row.customer_name || "-" }}</template>
         <template #method="{ row }">{{ methodLabel(row.method) }}</template>
-        <template #amount="{ row }">{{ money(row.amount, row.currency) }}</template>
+        <template #amount="{ row }">{{ money(row.amount, row.payment_currency) }}</template>
         <template #total="{ row }">{{ money(row.total, row.currency) }}</template>
         <template #paid="{ row }">{{ money(row.paid_amount, row.currency) }}</template>
+        <template #change_amount="{row}">{{ money(row.change_amount, row.currency) }}</template>
         <template #status="{ row }">
           <el-tag :type="statusMap[row.status as SaleStatus]?.type" size="small">
             {{ statusMap[row.status as SaleStatus]?.label }}
@@ -302,7 +304,7 @@ onMounted(() => {
     </el-dialog>
 
     <!-- Pay remaining -->
-    <el-dialog v-model="payVisible" title="បង់ប្រាក់បន្ថែម" width="420px">
+    <!-- <el-dialog v-model="payVisible" title="បង់ប្រាក់បន្ថែម" width="420px">
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="វិធីសាស្ត្រ">
           <el-radio-group v-model="payForm.method">
@@ -319,6 +321,6 @@ onMounted(() => {
         <app-button @click="payVisible = false">បោះបង់</app-button>
         <app-button type="primary" :loading="paying" @click="submitPay">បញ្ជាក់</app-button>
       </template>
-    </el-dialog>
+    </el-dialog> -->
   </div>
 </template>

@@ -10,6 +10,7 @@ import {
   getSale,
   addSaleItems,
   getProductUnit,
+  getExchangeRate, // add this to your services file
 } from "@/api/services";
 import { showError } from "@/composables/useErrorHandler";
 import type { Product } from "@/types/product";
@@ -18,27 +19,30 @@ import type { Currency, PayMethod, SaleDetail } from "@/types/sale";
 import AppButton from "../components/AppButton.vue";
 import { useAuthStore } from "@/stores/auth.js";
 import { currencyLabel } from "@/composables/currency.js";
-import { ProductUnitResponse } from "@/types/product_unit";
+import type { ProductUnitResponse } from "@/types/product_unit";
+import { pricetypLabel } from "@/composables/pricetype";
 
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
 
-// same file route as your product page
+// Base URL for product images
 const FILE_BASE = import.meta.env.VITE_FILE_BASE_URL ?? "/files";
 const imageUrl = (rel: string | null) => (rel ? `${FILE_BASE}/${rel}` : "");
 
 /* ---------- append mode (add items to a pending sale) ---------- */
+// If the URL has ?sale_id=..., we add items to that sale instead of creating one
 const saleId = route.query.sale_id ? Number(route.query.sale_id) : null;
 const isAppend = saleId !== null;
 const existing = ref<SaleDetail | null>(null);
+
 type PriceType = "SALE" | "WHOLESALE";
 
 type SaleUnit = ProductUnitResponse & {
   prices?: Partial<Record<PriceType | "COST", number>>;
 };
 
-// fetch old order when customer want to add product
+// Load the old sale. Only a pending sale can receive more items.
 const loadExisting = async () => {
   try {
     const res = await getSale(saleId!);
@@ -66,10 +70,16 @@ interface CartLine {
   currency: string;
 }
 
+interface PaymentRow {
+  method: PayMethod;
+  amount: number;
+  currency: Currency; // the currency the customer hands over
+}
+
 const cart = ref<CartLine[]>([]);
 const customerId = ref<number | null>(null);
 const discount = ref(0);
-const payments = ref<{ method: PayMethod; amount: number,currency: Currency }[]>([]);
+const payments = ref<PaymentRow[]>([]);
 const submitting = ref(false);
 
 /* ---------- products panel (right side) ---------- */
@@ -81,6 +91,7 @@ const productPage = ref(1);
 const productTotal = ref(0);
 const hasMore = computed(() => products.value.length < productTotal.value);
 
+// append = true keeps the current list and adds the next page
 const fetchProducts = async (append = false) => {
   productLoading.value = true;
   try {
@@ -99,6 +110,7 @@ const fetchProducts = async (append = false) => {
   }
 };
 
+// Wait 300ms after typing stops before searching
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 const onProductSearch = () => {
   clearTimeout(searchTimer);
@@ -125,14 +137,17 @@ const onSearchEnter = async () => {
   }
 };
 
+/* ---------- cart ---------- */
 const priceOf = (units: SaleUnit[], unitId: number, type: PriceType) =>
   units.find((u) => u.unit_id === unitId)?.prices?.[type] ?? null;
 
+// Is this product + unit already on another cart line?
 const isUsed = (productId: number, unitId: number, except?: CartLine) =>
   cart.value.some(
     (l) => l !== except && l.product_id === productId && l.unit_id === unitId,
   );
 
+// Refresh the price when the unit or price type changes
 const updatePrice = (line: CartLine) => {
   line.unit_price = priceOf(line.units, line.unit_id, line.price_type);
 };
@@ -143,6 +158,7 @@ const addToCart = async (p: Product) => {
       (l) => l.product_id === p.id && l.unit_id === p.base_unit_id,
     );
 
+  // Already in the cart: just increase the quantity
   const line = findBase();
   if (line) {
     line.qty += 1;
@@ -154,13 +170,14 @@ const addToCart = async (p: Product) => {
     const units: SaleUnit[] = res.data.data ?? [];
     if (!units.length) return ElMessage.warning("ទំនិញនេះមិនទាន់មានឯកតាទេ");
 
-    // the product may have been added while we were loading
+    // The product may have been added while we were loading
     const added = findBase();
     if (added) {
       added.qty += 1;
       return;
     }
 
+    // Prefer the base unit, otherwise the first unit not used yet
     const free = units.filter((u) => !isUsed(p.id, u.unit_id));
     const unit = free.find((u) => u.unit_id === p.base_unit_id) ?? free[0];
     if (!unit) return ElMessage.warning("ទំនិញនេះមានក្នុងបញ្ជីរួចហើយ");
@@ -197,26 +214,86 @@ const searchCustomers = async (q: string) => {
   }
 };
 
-/* ---------- totals ---------- */
-const lineTotal = (l: CartLine) =>
-  Math.max(l.qty * (l.unit_price ?? 0) - l.discount, 0);
-const subtotal = computed(() =>
-  cart.value.reduce((s, l) => s + lineTotal(l), 0),
-);
-const grandTotal = computed(() => Math.max(subtotal.value - discount.value, 0));
-const paidTotal = computed(() =>
-  payments.value.reduce((s, p) => s + (p.amount || 0), 0),
-);
-const due = computed(() => Math.max(grandTotal.value - paidTotal.value, 0));
-// const change = computed(() => Math.max(paidTotal.value - grandTotal.value, 0));
+/* ---------- currency ---------- */
+// Round to 2 decimals to avoid float errors like 0.1 + 0.2
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+// The shop currency. All prices and totals use it.
+const saleCurrency = computed(() => auth.currencySymbol as Currency);
+const rate = ref(0); // 1 USD = rate KHR
+
+const loadRate = async () => {
+  try {
+    const res = await getExchangeRate();
+    rate.value = Number(res.data.data.usd_to_khr); // match your API field
+  } catch (e) {
+    showError(e);
+  }
+};
+
+// Payment currency -> shop currency (same direction the backend converts)
+const toSale = (amount: number, cur: Currency) => {
+  if (cur === saleCurrency.value) return amount;
+  if (!rate.value) return 0;
+  return round2(cur === "KHR" ? amount / rate.value : amount * rate.value);
+};
+
+// Shop currency -> payment currency, rounded up so it is never short
+const fromSale = (amount: number, cur: Currency) => {
+  if (cur === saleCurrency.value) return round2(amount);
+  if (!rate.value) return 0;
+  return cur === "KHR"
+    ? Math.ceil(round2(amount * rate.value)) // riel has no cents
+    : Math.ceil((amount / rate.value) * 100 - 1e-9) / 100;
+};
+
+/* ---------- totals (all in shop currency) ---------- */
+const lineTotal = (l: CartLine) =>
+  Math.max(
+    round2(round2(l.qty * (l.unit_price ?? 0)) - (l.discount || 0)),
+    0,
+  );
+const subtotal = computed(() =>
+  round2(cart.value.reduce((s, l) => s + lineTotal(l), 0)),
+);
+const grandTotal = computed(() =>
+  Math.max(round2(subtotal.value - (discount.value || 0)), 0),
+);
+// Convert each payment before adding, never mix USD and KHR
+const paidTotal = computed(() =>
+  round2(
+    payments.value.reduce((s, p) => s + toSale(p.amount || 0, p.currency), 0),
+  ),
+);
+const due = computed(() =>
+  Math.max(round2(grandTotal.value - paidTotal.value), 0),
+);
+const change = computed(() =>
+  Math.max(round2(paidTotal.value - grandTotal.value), 0),
+);
+
+/* ---------- payments ---------- */
+// A new row starts with the amount still owed
 const addPaymentRow = () =>
-  payments.value.push({ method: "cash", amount: Number(due.value.toFixed(2)),currency:"USD" });
+  payments.value.push({
+    method: "cash",
+    amount: due.value,
+    currency: saleCurrency.value,
+  });
 const removePaymentRow = (i: number) => payments.value.splice(i, 1);
+
+// Replace all rows with one full cash payment
 const payFullCash = () => {
   payments.value = [
-    { method: "cash", amount: Number(grandTotal.value.toFixed(2)),currency:"USD"  },
+    { method: "cash", amount: grandTotal.value, currency: saleCurrency.value },
   ];
+};
+
+// When the cashier switches currency, convert the amount already typed
+const onCurrencyChange = (p: PaymentRow) => {
+  if (!rate.value) return;
+  const old: Currency = p.currency === "USD" ? "KHR" : "USD";
+  p.amount = fromSale(toSale(p.amount || 0, old), p.currency);
 };
 
 /* ---------- submit ---------- */
@@ -226,9 +303,10 @@ const submit = async () => {
     return ElMessage.warning("ចំនួនត្រូវធំជាងសូន្យ");
   if (cart.value.some((l) => l.unit_price == null))
     return ElMessage.warning("ឯកតាខ្លះមិនទាន់មានតម្លៃលក់");
-  if (cart.value.some((l) => l.discount > l.qty * l.unit_price!))
+  if (cart.value.some((l) => l.discount > round2(l.qty * l.unit_price!)))
     return ElMessage.warning("បញ្ចុះតម្លៃលើសតម្លៃទំនិញ");
 
+  // Prices are not sent: the backend reads them from the database
   const items = cart.value.map((l) => ({
     product_id: l.product_id,
     unit_id: l.unit_id,
@@ -237,7 +315,7 @@ const submit = async () => {
     discount: l.discount || 0,
   }));
 
-  // append items to an existing pending sale
+  // Append items to an existing pending sale
   if (isAppend) {
     submitting.value = true;
     try {
@@ -252,20 +330,28 @@ const submit = async () => {
     return;
   }
 
-  // create a new sale
-  if (due.value > 0 && !customerId.value) {
+  // Create a new sale
+  if ((discount.value || 0) > subtotal.value)
+    return ElMessage.warning("បញ្ចុះតម្លៃលើសតម្លៃសរុប");
+  // Without a rate we cannot check a foreign currency payment
+  if (
+    !rate.value &&
+    payments.value.some((p) => p.currency !== saleCurrency.value)
+  )
+    return ElMessage.warning("មិនទាន់មានអត្រាប្តូរប្រាក់");
+  // Not fully paid = debt, which needs a customer
+  if (due.value > 0 && !customerId.value)
     return ElMessage.warning("ត្រូវជ្រើសរើសអតិថិជន ប្រសិនបើបង់មិនគ្រប់");
-  }
 
   submitting.value = true;
   try {
-    const payload = {
+    await addSale({
       customer_id: customerId.value,
-      discount: discount.value,
+      discount: discount.value || 0,
       items,
+      // Send the original amount and currency, the backend converts it
       payments: payments.value.filter((p) => p.amount > 0),
-    };
-    await addSale(payload);
+    });
     ElMessage.success("បានលក់ដោយជោគជ័យ");
     router.push("/sales");
   } catch (e) {
@@ -281,6 +367,7 @@ onMounted(() => {
     loadExisting();
   } else {
     searchCustomers("");
+    loadRate();
   }
 });
 
@@ -300,15 +387,15 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
     </div>
 
     <div class="panel__body pos">
-      <!-- left: cart + checkout -->
+      <!-- Left: cart + checkout -->
       <div class="pos__left">
-        <!-- append mode: show the existing order -->
+        <!-- Append mode: show the existing sale -->
         <template v-if="isAppend && existing">
           <el-alert
             type="warning"
             :closable="false"
             style="margin-bottom: 12px"
-            :title="`បន្ថែមទំនិញទៅ ${existing.invoice_no} (សរុបបច្ចុប្បន្ន ${existing.total.toFixed(2)}${auth.currencySymbol})`"
+            :title="`បន្ថែមទំនិញទៅ ${existing.invoice_no} (សរុបបច្ចុប្បន្ន ${existing.total.toFixed(2)} ${currencyLabel(auth.currencySymbol)})`"
           />
           <el-table
             :data="existing.items"
@@ -321,21 +408,29 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
               label="ផលិតផល"
               min-width="140"
             />
-            <el-table-column
-              prop="qty"
-              label="ចំនួន"
-              width="80"
-              align="center"
-            />
+            <el-table-column prop="product_unit_name" label="ឯកតា" width="80" align="center" />
+            <el-table-column slot="price_type" label="ប្រភេទតម្លៃ" width="80" align="center" >
+              <template #default="{ row }">
+                <span>{{ pricetypLabel(row.price_type) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column slot="unit_price" label="តម្លៃ" width="80" align="center" >
+              <template #default="{row}">
+                {{ row.unit_price }} {{ currencyLabel(auth.currencySymbol) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="qty" label="ចំនួន" width="80" align="center" />
+            <el-table-column prop="discount" label="បញ្ចុះ" width="80" align="center" />
             <el-table-column label="សរុប" width="100" align="right">
               <template #default="{ row }"
                 >{{ row.line_total.toFixed(2) }}
-                {{ auth.currencySymbol }}</template
-              >
+                {{ currencyLabel(auth.currencySymbol) }}
+              </template>
             </el-table-column>
           </el-table>
         </template>
 
+        <!-- Cart -->
         <el-table
           :data="cart"
           border
@@ -405,7 +500,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
           </el-table-column>
           <el-table-column label="សរុប" width="150" align="right">
             <template #default="{ row }"
-              >{{ lineTotal(row).toFixed(2) }}
+              >{{ lineTotal(row as CartLine).toFixed(2) }}
               {{ currencyLabel(row.currency) }}</template
             >
           </el-table-column>
@@ -419,7 +514,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
         </el-table>
 
         <div class="pos__checkout" style="background-color: #f8d7da">
-          <!-- customer + discount: only when creating a new sale -->
+          <!-- Customer + discount: new sale only -->
           <el-form v-if="!isAppend" label-position="top" @submit.prevent>
             <el-form-item label="អតិថិជន">
               <el-select
@@ -440,25 +535,22 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
               </el-select>
             </el-form-item>
 
-            <el-row :gutter="8">
-              <el-col :span="24">
-                <el-form-item label="បញ្ចុះតម្លៃ">
-                  <el-input-number
-                    v-model="discount"
-                    :min="0"
-                    :precision="2"
-                    :controls="false"
-                    style="width: 100%"
-                  >
-                    <template #suffix>
-                      {{ currencyLabel(auth.currencySymbol) }}
-                    </template>
-                  </el-input-number>
-                </el-form-item>
-              </el-col>
-            </el-row>
+            <el-form-item label="បញ្ចុះតម្លៃ">
+              <el-input-number
+                v-model="discount"
+                :min="0"
+                :precision="2"
+                :controls="false"
+                style="width: 100%"
+              >
+                <template #suffix>
+                  {{ currencyLabel(auth.currencySymbol) }}
+                </template>
+              </el-input-number>
+            </el-form-item>
           </el-form>
 
+          <!-- Totals -->
           <div class="pos__totals">
             <div>
               <span>{{ isAppend ? "សរុបទំនិញថ្មី" : "សរុបរង" }}</span>
@@ -480,17 +572,20 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 >{{
                   (existing.subtotal + subtotal - existing.discount).toFixed(2)
                 }}
-                {{ auth.currencySymbol }}</b
+                {{ currencyLabel(auth.currencySymbol) }}</b
               >
             </div>
           </div>
 
-          <!-- payments: only when creating a new sale -->
+          <!-- Payments: new sale only -->
           <template v-if="!isAppend">
             <div class="pos__pay-head">
               <b>ការបង់ប្រាក់</b>
               <span>
-                <app-button size="small" @click="payFullCash"
+                <app-button
+                  style="background-color: darkorchid; color: white"
+                  size="small"
+                  @click="payFullCash"
                   >បង់ពេញ (សាច់ប្រាក់)</app-button
                 >
                 <app-button size="small" icon="Plus" @click="addPaymentRow"
@@ -505,7 +600,11 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 <el-option value="bank" label="ធនាគារ" />
                 <el-option value="card" label="កាត" />
               </el-select>
-            <el-select v-model="p.currency" style="width: 120px">
+              <el-select
+                v-model="p.currency"
+                style="width: 120px"
+                @change="onCurrencyChange(p)"
+              >
                 <el-option value="KHR" label="រៀល" />
                 <el-option value="USD" label="ដុល្លា" />
               </el-select>
@@ -521,18 +620,29 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
               >
             </div>
 
+            <!-- Paid, still owed, change -->
             <div class="pos__totals">
               <div>
-                <span>បានបង់</span><b>{{ paidTotal.toFixed(2) }}</b>
+                <span>បានបង់</span>
+                <b
+                  >{{ paidTotal.toFixed(2) }}
+                  {{ currencyLabel(auth.currencySymbol) }}</b
+                >
               </div>
               <div v-if="due > 0" class="pos__due">
-                <span>នៅខ្វះ</span
-                ><b
+                <span>នៅខ្វះ</span>
+                <b
                   >{{ due.toFixed(2) }}
                   {{ currencyLabel(auth.currencySymbol) }}</b
                 >
               </div>
-              <!-- <div v-else><span>អាប់</span><b>{{ change.toFixed(2) }}</b></div> -->
+              <div v-if="change > 0">
+                <span>អាប់</span>
+                <b
+                  >{{ change.toFixed(2) }}
+                  {{ currencyLabel(auth.currencySymbol) }}</b
+                >
+              </div>
             </div>
           </template>
 
@@ -554,7 +664,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
         </div>
       </div>
 
-      <!-- right: products -->
+      <!-- Right: product list -->
       <div class="pos__right">
         <el-input
           v-model="productSearch"
@@ -583,18 +693,21 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
               <span v-else class="pcard__noimg">{{
                 p.name.charAt(0).toUpperCase()
               }}</span>
+              <!-- Stock badge: out of stock / running low -->
               <el-tag
                 v-if="p.stock_qty <= 0"
                 type="danger"
                 size="small"
                 class="pcard__badge"
-              >អស់ស្តុក</el-tag>
+                >អស់ស្តុក</el-tag
+              >
               <el-tag
                 v-else-if="p.stock_qty <= p.min_stock"
                 type="warning"
                 size="small"
                 class="pcard__badge"
-              >ជិតអស់</el-tag>
+                >ជិតអស់</el-tag
+              >
             </div>
             <div class="pcard__name" :title="p.name">{{ p.name }}</div>
             <div class="pcard__meta">
@@ -620,6 +733,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
 </template>
 
 <style scoped>
+/* Two columns: cart on the left, products on the right */
 .pos {
   display: grid;
   grid-template-columns: 1fr 420px;
@@ -636,7 +750,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
   margin-top: 12px;
 }
 
-/* products panel */
+/* Products panel stays visible while scrolling */
 .pos__right {
   border: 1px solid var(--el-border-color);
   border-radius: 8px;
@@ -708,22 +822,16 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
   -webkit-box-orient: vertical;
 }
 .pcard__meta {
-  display: flex;
-  flex-direction: column;
   font-size: 12px;
   margin-top: 2px;
   color: var(--el-text-color-secondary);
-}
-.pcard__meta b {
-  color: var(--el-color-primary);
-  font-size: 13px;
 }
 .pos__more {
   text-align: center;
   margin-top: 12px;
 }
 
-/* totals */
+/* Totals: label on the left, value on the right */
 .pos__totals > div {
   display: flex;
   justify-content: space-between;
@@ -747,6 +855,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
   margin-bottom: 8px;
 }
 
+/* Small screens: one column */
 @media (max-width: 960px) {
   .pos {
     grid-template-columns: 1fr;

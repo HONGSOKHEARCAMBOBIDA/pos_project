@@ -18,6 +18,7 @@ type SaleList struct {
 	Status       models.StatusSale `json:"status"`
 	BranchName   string            `json:"branch_name"`
 	base.ModelBaseBranchID
+	ChangeAmount float64 `gorm:"column:change_amount;type:decimal(12,2);not null;default:0.00" json:"change_amount"`
 }
 
 type SaleItem struct {
@@ -67,4 +68,34 @@ type SaleDailyReport struct {
 	ChangeAmount float64         `gorm:"column:change_amount" json:"change_amount"`
 	DueAmount    float64         `gorm:"column:due_amount" json:"due_amount"`
 	GrossProfit  float64         `json:"gross_profit"`
+}
+
+type TopSellingProduct struct {
+	ProductID   int     `json:"product_id"`
+	ProductName string  `json:"product_name"`
+	TotalQty    float64 `json:"total_qty"`
+	base.ModelBaseBranchName
+	responsebase.ProductUnitBase
+}
+
+type TopRevenueProduct struct {
+	ProductID   int     `json:"product_id"`
+	ProductName string  `json:"product_name"`
+	Revenue     float64 `json:"revenue_usd"`
+	base.ModelBaseBranchName
+}
+
+type TopProfitProduct struct {
+	ProductID   int     `json:"product_id"`
+	ProductName string  `json:"product_name"`
+	Profit      float64 `json:"profit_usd"`
+	base.ModelBaseBranchName
+}
+
+type TopSellingCategory struct {
+	CategoryID   int     `json:"category_id"`
+	CategoryName string  `json:"category_name"`
+	TotalQty     float64 `json:"total_qty"`
+	base.ModelBaseBranchName
+	responsebase.ProductUnitBase
 }

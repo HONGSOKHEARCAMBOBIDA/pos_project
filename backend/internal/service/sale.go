@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"math"
 	"scaffold/internal/models"
 	"scaffold/internal/models/base"
 	"scaffold/internal/request"
@@ -43,12 +42,17 @@ type SaleService interface {
 	GetSales(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleList, *models.PaginationMetadata, error)
 	GetSale(ctx context.Context, id int) (*response.SaleDetail, error)
 	CreateSale(ctx context.Context, userID int, branchID int, input request.SaleRequestCreate) (int, error)
-	AddPayment(ctx context.Context, saleID int, input request.SalePaymentCreate) error
+	AddPayment(ctx context.Context, branchID int, saleID int, input request.SalePaymentCreate) error
 	VoidSale(ctx context.Context, saleID int) error
-	AddItems(ctx context.Context, saleID int, input request.SaleItemsAdd) error
+	AddItems(ctx context.Context, branchID int, saleID int, input request.SaleItemsAdd) error
 	GetSaleDailyReport(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleDailyReport, *models.PaginationMetadata, error)
 	GetSaleMonthlyReport(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleDailyReport, *models.PaginationMetadata, error)
+	GetSaleYearlyReport(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleDailyReport, *models.PaginationMetadata, error)
 	GetSalesPending(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleList, *models.PaginationMetadata, error)
+	GetTopSellingProducts(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopSellingProduct, error)
+	GetTopRevenueProducts(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopRevenueProduct, error)
+	GetTopProfitProducts(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopProfitProduct, error)
+	GetTopSellingCategories(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopSellingCategory, error)
 }
 
 type saleservice struct {
@@ -285,7 +289,7 @@ func (s *saleservice) CreateSale(ctx context.Context, userID int, branchID int, 
 
 /* ---------------- add payment to pending sale ---------------- */
 
-func (s *saleservice) AddPayment(ctx context.Context, saleID int, input request.SalePaymentCreate) error {
+func (s *saleservice) AddPayment(ctx context.Context, branchID int, saleID int, input request.SalePaymentCreate) error {
 	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
 	defer cancel()
 
@@ -295,34 +299,60 @@ func (s *saleservice) AddPayment(ctx context.Context, saleID int, input request.
 
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var sale models.Sale
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&sale, saleID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND branch_id = ?", saleID, branchID).
+			First(&sale).Error; err != nil {
 			return err
 		}
 		if sale.Status != models.StatusSalePENDING {
 			return ErrSaleNotPending
 		}
+		cur := models.Currency(input.Currency)
+		if cur == "" {
+			cur = sale.Currency
+		}
+		if cur != "USD" && cur != "KHR" {
+			return ErrInvalidCurrency
+		}
+
+		exchangeRate, err := utils.GetExchangeRate(ctx, branchID, tx)
+		if err != nil {
+			return err
+		}
+		rate := exchangeRate.UsdToKhr
+
+		// Convert to the sale currency, not the current setting
+		value, err := utils.Convert(input.Amount, cur, sale.Currency, rate)
+		if err != nil {
+			return err
+		}
 
 		pay := models.Payment{
-			SaleID: uint(sale.ID),
-			Method: input.Method,
-			Amount: input.Amount,
-			PaidAt: utils.DateTime(),
+			SaleID:       uint(sale.ID),
+			Method:       input.Method,
+			Amount:       input.Amount,
+			Currency:     cur,
+			ExchangeRate: rate,
+			BaseAmount:   value,
+			PaidAt:       utils.DateTime(),
 		}
 		if err := tx.Create(&pay).Error; err != nil {
 			return err
 		}
 
-		paid := utils.Round2(sale.PaidAmount + input.Amount)
-		updates := map[string]interface{}{"paid_amount": paid}
+		paid := utils.Round2(sale.PaidAmount + value)
 		completed := paid >= sale.Total
+
+		updates := map[string]interface{}{"paid_amount": paid}
 		if completed {
 			updates["status"] = models.StatusSaleCOMPLETED
 			updates["change_amount"] = utils.Round2(paid - sale.Total)
 		}
-		if err := tx.Model(&models.Sale{}).Where("id = ?", sale.ID).Updates(updates).Error; err != nil {
+		if err := tx.Model(&sale).Updates(updates).Error; err != nil {
 			return err
 		}
-		if completed {
+
+		if completed && sale.CustomerID != nil {
 			return addPoints(tx, sale.CustomerID, pointsFor(sale.Total))
 		}
 		return nil
@@ -493,8 +523,7 @@ func (s *saleservice) GetSale(ctx context.Context, id int) (*response.SaleDetail
 }
 
 /* ---------------- add items to pending sale ---------------- */
-
-func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.SaleItemsAdd) error {
+func (s *saleservice) AddItems(ctx context.Context, branchID int, saleID int, input request.SaleItemsAdd) error {
 	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
 	defer cancel()
 
@@ -502,91 +531,137 @@ func (s *saleservice) AddItems(ctx context.Context, saleID int, input request.Sa
 		return ErrSaleEmpty
 	}
 
+	ids := make([]int, 0, len(input.Items))
+	seen := make(map[int]bool)
+	for _, it := range input.Items {
+		if it.Qty <= 0 {
+			return ErrInvalidQuantity
+		}
+		if it.Discount < 0 {
+			return ErrInvalidDiscount
+		}
+		if !seen[it.ProductID] {
+			seen[it.ProductID] = true
+			ids = append(ids, it.ProductID)
+		}
+	}
+
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// same lock as AddPayment/VoidSale, so they can't interleave
 		var sale models.Sale
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&sale, saleID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND branch_id = ?", saleID, branchID).
+			First(&sale).Error; err != nil {
 			return err
 		}
 		if sale.Status != models.StatusSalePENDING {
 			return ErrSaleNotPending
 		}
 
-		ids := make([]int, 0, len(input.Items))
-		quantities := make(map[int]float64)
-		for _, it := range input.Items {
-			if it.Qty <= 0 {
-				return ErrInvalidQuantity
-			}
-			ids = append(ids, it.ProductID)
-			quantities[it.ProductID] += it.Qty
-		}
-
-		// tracking, err := utils.IsTracking(ctx, tx, sale.BranchID)
-		// if err != nil {
-		// 	return err
-		// }
-		pm, err := utils.LockProducts(tx, sale.BranchID, ids)
+		// new prices must be in the same currency as the sale
+		setting, err := utils.GetSettingValue(ctx, tx, "currency_symbol", branchID)
 		if err != nil {
 			return err
 		}
-		// if tracking {
-		// 	for productID, qty := range quantities {
-		// 		if pm[productID].StockQty < qty {
-		// 			return ErrInsufficientStock
-		// 		}
-		// 		if err := utils.MoveStock(tx, productID, -qty, models.TypeStockMovementOUT, refSale, &sale.ID); err != nil {
-		// 			return err
-		// 		}
-		// 	}
-		// }
+		if models.Currency(setting) != sale.Currency {
+			return ErrInvalidCurrency
+		}
 
-		// existing lines, keyed by product (so "another coffee" merges into the same line)
+		if _, err := utils.LockProducts(tx, branchID, ids); err != nil {
+			return err
+		}
+
 		var existing []models.SaleItem
 		if err := tx.Where("sale_id = ?", sale.ID).Find(&existing).Error; err != nil {
 			return err
 		}
-		lines := make(map[int]*models.SaleItem, len(existing)+len(input.Items))
+
+		// merge only when the unit AND price type are the same
+		type lineKey struct {
+			productUnitID any
+			priceType     models.PriceType
+		}
+		lines := make(map[lineKey]*models.SaleItem, len(existing))
 		for i := range existing {
-			lines[existing[i].ProductID] = &existing[i]
+			lines[lineKey{existing[i].ProductUnitID, existing[i].PriceType}] = &existing[i]
 		}
 
 		for _, it := range input.Items {
-			if line, found := lines[it.ProductID]; found {
-				// keep the ORIGINAL unit price of the existing line
-				line.Qty += it.Qty
-				line.Discount += it.Discount
-				line.LineTotal = math.Max(utils.Round2(line.Qty*line.UnitPrice-line.Discount), 0)
-				if err := tx.Save(line).Error; err != nil {
-					return err
-				}
-				continue
+			priceType := models.PriceType(it.PriceType)
+			if priceType == "" {
+				priceType = models.PriceTypeSALE
 			}
-			p := pm[it.ProductID]
-			line := &models.SaleItem{
-				SaleID:    sale.ID,
-				ProductID: it.ProductID,
-				Qty:       it.Qty,
-				UnitPrice: p.SalePrice,
-				Discount:  it.Discount,
-				LineTotal: math.Max(utils.Round2(it.Qty*p.SalePrice-it.Discount), 0),
+			if priceType != models.PriceTypeSALE && priceType != models.PriceTypeWHOLESALE {
+				return ErrInvalidPriceType
 			}
-			if err := tx.Create(line).Error; err != nil {
+
+			productUnit, err := utils.GetProductUnit(tx, it.ProductID, it.UnitID)
+			if err != nil {
 				return err
 			}
-			lines[it.ProductID] = line
+			costPrice, err := utils.GetUnitPrice(tx, int(productUnit.ID), models.PriceTypeCOST)
+			if err != nil {
+				return err
+			}
+
+			key := lineKey{productUnit.ID, priceType}
+			line, found := lines[key]
+			if !found {
+				unitPrice, err := utils.GetUnitPrice(tx, int(productUnit.ID), priceType)
+				if err != nil {
+					return err
+				}
+				line = &models.SaleItem{
+					SaleID:        sale.ID,
+					ProductID:     it.ProductID,
+					ProductUnitID: productUnit.ID,
+					PriceType:     priceType,
+					Factor:        productUnit.Factor,
+					UnitPrice:     unitPrice,
+					UnitCost:      costPrice,
+				}
+				lines[key] = line
+			}
+
+			// existing line keeps its original price
+			gross := utils.Round2(it.Qty * line.UnitPrice)
+			if it.Discount > gross {
+				return ErrInvalidDiscount
+			}
+
+			// average cost, in case the cost changed since the first add
+			newQty := line.Qty + it.Qty
+			line.UnitCost = (line.Qty*line.UnitCost + it.Qty*costPrice) / newQty
+			line.Qty = newQty
+			line.BaseQty += it.Qty * line.Factor
+			line.Discount += it.Discount
+			line.LineTotal = utils.Round2(line.LineTotal + gross - it.Discount)
+
+			// Save inserts a new line or updates an existing one
+			if err := tx.Save(line).Error; err != nil {
+				return err
+			}
+
+			if err := utils.MoveStock(tx, it.ProductID, it.UnitID, -it.Qty,
+				models.TypeStockMovementOUT, refSale, &sale.ID, branchID); err != nil {
+				return err
+			}
 		}
 
 		var subtotal float64
-		for _, l := range lines {
-			subtotal += l.LineTotal
+		if err := tx.Model(&models.SaleItem{}).
+			Where("sale_id = ?", sale.ID).
+			Select("COALESCE(SUM(line_total), 0)").
+			Scan(&subtotal).Error; err != nil {
+			return err
 		}
 		subtotal = utils.Round2(subtotal)
+
 		total := utils.Round2(subtotal - sale.Discount)
 		if total < 0 {
 			return ErrInvalidTotal
 		}
-		return tx.Model(&models.Sale{}).Where("id = ?", sale.ID).
+
+		return tx.Model(&sale).
 			Updates(map[string]interface{}{"subtotal": subtotal, "total": total}).Error
 	})
 }
@@ -866,4 +941,265 @@ func (s *saleservice) GetSalesPending(ctx context.Context, pf request.Pagination
 		data[i].SaleDate = utils.FormatDate(data[i].SaleDate)
 	}
 	return data, utils.BuildPaginationMeta(pf, total), nil
+}
+
+func (s *saleservice) GetSaleYearlyReport(ctx context.Context, pf request.Pagination, ft map[string]string, roleLevel int, branchID int) ([]response.SaleDailyReport, *models.PaginationMetadata, error) {
+	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
+	defer cancel()
+
+	var data []response.SaleDailyReport
+	var total int64
+
+	offset := (pf.Page - 1) * pf.PageSize
+	q := s.db.WithContext(ctx).
+		Table("sales s").
+		Joins("LEFT JOIN branches b ON b.id = s.branch_id").
+		Where("s.status = ?", "completed")
+
+	switch roleLevel {
+	case models.LevelAdmin:
+		if v := ft["branch_id"]; v != "" {
+			q = q.Where("s.branch_id = ?", v)
+		}
+
+	case models.LevelManager, models.LevelCashier:
+		q = q.Where("s.branch_id = ?", branchID)
+
+	default:
+		return nil, nil, errors.New("forbidden")
+	}
+
+	if v := ft["date_from"]; v != "" {
+		q = q.Where("s.sale_date >= ?", v)
+	}
+
+	if v := ft["date_to"]; v != "" {
+		q = q.Where(
+			"s.sale_date < DATE_ADD(?, INTERVAL 1 DAY)",
+			v,
+		)
+	}
+
+	const group = `
+        DATE_FORMAT(s.sale_date, '%Y'),
+        s.branch_id,
+        b.name,
+        s.currency
+    `
+
+	sub := q.Session(&gorm.Session{}).
+		Select("1").
+		Group(group)
+
+	if err := s.db.WithContext(ctx).
+		Table("(?) AS t", sub).
+		Count(&total).Error; err != nil {
+		return nil, nil, err
+	}
+
+	itemAgg := s.db.WithContext(ctx).
+		Table("sale_items").
+		Select(`
+            sale_id,
+            SUM(line_total) AS sales_amount,
+            SUM(unit_cost) AS cost_amount
+        `).
+		Group("sale_id")
+
+	// 6. Join aggregated items
+	err := q.Session(&gorm.Session{}).
+		Joins(
+			"LEFT JOIN (?) AS si ON si.sale_id = s.id",
+			itemAgg,
+		).
+		Select(`
+            DATE_FORMAT(s.sale_date, '%Y') AS sale_date,
+            s.branch_id,
+            b.name AS branch_name,
+            s.currency,
+
+            COUNT(s.id) AS total_invoice,
+
+            SUM(s.subtotal) AS subtotal,
+            SUM(s.discount) AS discount,
+            SUM(s.tax) AS tax,
+            SUM(s.total) AS total,
+            SUM(s.paid_amount) AS paid_amount,
+            SUM(s.change_amount) AS change_amount,
+
+            SUM(GREATEST(s.total - s.paid_amount, 0)) AS due_amount,
+
+            SUM(
+                COALESCE(si.sales_amount, 0)
+                - COALESCE(si.cost_amount, 0)
+            ) AS gross_profit
+        `).
+		Group(group).
+		Order("sale_date DESC, s.branch_id, s.currency").
+		Offset(offset).
+		Limit(pf.PageSize).
+		Scan(&data).Error
+
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for i := range data {
+		data[i].SaleDate = utils.FormatDate(data[i].SaleDate)
+	}
+
+	return data, utils.BuildPaginationMeta(pf, total), nil
+}
+
+func (s *saleservice) GetTopSellingProducts(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopSellingProduct, error) {
+	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
+	defer cancel()
+	q := s.db.WithContext(ctx).
+		Table("sale_items si").
+		Joins("JOIN sales s ON s.id = si.sale_id").
+		Joins("LEFT JOIN branches b ON b.id = s.branch_id").
+		Joins("JOIN products p ON p.id = si.product_id").
+		Joins("LEFT JOIN units u ON u.id = p.base_unit_id").
+		Where("s.status = ?", models.StatusSaleCOMPLETED)
+
+	switch roleLevel {
+	case models.LevelAdmin:
+		if v := ft["branch_id"]; v != "" {
+			q = q.Where("s.branch_id = ?", v)
+		}
+	case models.LevelManager, models.LevelCashier:
+		q = q.Where("s.branch_id = ?", branchID)
+	default:
+		return nil, errors.New("forbidden")
+	}
+
+	if v := ft["date_from"]; v != "" {
+		q = q.Where("s.sale_date >= ?", v)
+	}
+	if v := ft["date_to"]; v != "" {
+		q = q.Where("s.sale_date < DATE_ADD(?, INTERVAL 1 DAY)", v)
+	}
+
+	var data []response.TopSellingProduct
+	err := q.Select("p.id AS product_id, p.name AS product_name, SUM(si.base_qty) AS total_qty,b.name AS branch_name,u.name AS product_unit_name").
+		Group("p.id, p.name,b.name,u.name").
+		Order("total_qty DESC").
+		Limit(100).
+		Scan(&data).Error
+
+	return data, err
+}
+
+func (s *saleservice) saleItemQuery(ctx context.Context, ft map[string]string, roleLevel int, branchID int) (*gorm.DB, error) {
+	q := s.db.WithContext(ctx).
+		Table("sale_items si").
+		Joins("JOIN sales s ON s.id = si.sale_id").
+		Joins("LEFT JOIN branches b ON b.id = s.branch_id").
+		Joins("JOIN products p ON p.id = si.product_id").
+		Joins("LEFT JOIN units u ON u.id = p.base_unit_id").
+		Where("s.status = ?", models.StatusSaleCOMPLETED)
+
+	switch roleLevel {
+	case models.LevelAdmin:
+		if v := ft["branch_id"]; v != "" {
+			q = q.Where("s.branch_id = ?", v)
+		}
+	case models.LevelManager, models.LevelCashier:
+		q = q.Where("s.branch_id = ?", branchID)
+	default:
+		return nil, errors.New("forbidden")
+	}
+
+	if v := ft["date_from"]; v != "" {
+		q = q.Where("s.sale_date >= ?", v)
+	}
+	if v := ft["date_to"]; v != "" {
+		q = q.Where("s.sale_date < DATE_ADD(?, INTERVAL 1 DAY)", v)
+	}
+	return q, nil
+}
+
+func (s *saleservice) GetTopRevenueProducts(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopRevenueProduct, error) {
+	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
+	defer cancel()
+
+	q, err := s.saleItemQuery(ctx, ft, roleLevel, branchID)
+	if err != nil {
+		return nil, err
+	}
+
+	var data []response.TopRevenueProduct
+	err = q.Select(`
+    p.id AS product_id,
+    p.name AS product_name,
+	b.name AS branch_name,
+    ROUND(SUM(
+        COALESCE(si.line_total * s.total / NULLIF(s.subtotal, 0), 0)
+    ), 2) AS revenue`).
+		Group("p.id, p.name,b.name").
+		Order("revenue DESC").
+		Limit(100).
+		Scan(&data).Error
+
+	return data, err
+}
+
+func (s *saleservice) GetTopProfitProducts(
+	ctx context.Context,
+	ft map[string]string,
+	roleLevel int,
+	branchID int,
+) ([]response.TopProfitProduct, error) {
+	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
+	defer cancel()
+
+	q, err := s.saleItemQuery(ctx, ft, roleLevel, branchID)
+	if err != nil {
+		return nil, err
+	}
+
+	var data []response.TopProfitProduct
+
+	err = q.Select(`
+        p.id AS product_id,
+        p.name AS product_name,
+		b.name AS branch_name,
+        ROUND(SUM(
+            COALESCE(
+                si.line_total * s.total / NULLIF(s.subtotal, 0),
+                0
+            ) - (si.unit_cost * si.qty)
+        ), 2) AS profit
+    `).
+		Group("p.id, p.name,b.name").
+		Order("profit DESC").
+		Limit(100).
+		Scan(&data).Error
+
+	return data, err
+}
+
+func (s *saleservice) GetTopSellingCategories(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopSellingCategory, error) {
+	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
+	defer cancel()
+
+	q, err := s.saleItemQuery(ctx, ft, roleLevel, branchID)
+	if err != nil {
+		return nil, err
+	}
+
+	var data []response.TopSellingCategory
+	err = q.Joins("LEFT JOIN categories c ON c.id = p.category_id").
+		Select(`
+			COALESCE(c.id, 0) AS category_id,
+			COALESCE(c.name, 'Uncategorized') AS category_name,
+			b.name AS branch_name,
+			u.name AS product_unit_name,
+			SUM(si.base_qty) AS total_qty`).
+		Group("c.id, c.name,b.name,u.name").
+		Order("total_qty DESC").
+		Limit(100).
+		Scan(&data).Error
+
+	return data, err
 }

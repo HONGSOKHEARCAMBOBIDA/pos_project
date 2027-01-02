@@ -5,7 +5,7 @@ import type { AxiosResponse } from "axios";
 import { Category, CategoryFilter, CategoryRequest, CategoryRequestUpdate } from "@/types/category";
 import type { ProductRequestCreate, ProductRequestUpdate, ProductFilter } from "@/types/product";
 import { CustomerFilter, CustomerRequestCreate, CustomerRequestUpdate } from "@/types/customer";
-import type { SaleList, SaleDetail, SaleRequestCreate, PaymentCreate, SaleFilter, ItemAdd } from "@/types/sale";
+import type { SaleList, SaleDetail, SaleRequestCreate, PaymentCreate, SaleFilter, ItemAdd, TopSaleFilter, TopSellingProduct, TopRevenueProduct, TopProfitProduct, TopSellingCategory } from "@/types/sale";
 import { Branch, BranchRequestCreate, BranchRequestUpdate } from "@/types/branch";
 import { SettingFilter, SettingRequestCreate, SettingRequestUpdate } from "@/types/setting";
 import { SupplierFilter, SupplierRequestCreate, SupplierRequestUpdate } from "@/types/supplier";
@@ -53,6 +53,11 @@ export const getSales = (params: SaleFilter) => api.get('sales', { params })
 export const getSalesPending = (params: SaleFilter) => api.get('sales.pending', { params })
 export const getSaleDaily = (params: SaleFilter) => api.get('sale.daily', { params })
 export const getSaleMonthly = (params: SaleFilter) => api.get('sale.monthly', { params })
+export const getSaleYearly = (params: SaleFilter) => api.get('sale.yearly', { params })
+export const getTopsaleproduct = (params: TopSaleFilter) => api.get<ApiResponse<TopSellingProduct[]>>('top.sale.product', { params })
+export const getTopRevenue = (params: TopSaleFilter) => api.get<ApiResponse<TopRevenueProduct[]>>('top.revenue', { params })
+export const getTopProfit = (params: TopSaleFilter) => api.get<ApiResponse<TopProfitProduct[]>>('top.profit', { params })
+export const getTopSaleCategory = (params: TopSaleFilter) => api.get<ApiResponse<TopSellingCategory[]>>('top.sale.category', { params })
 export const getSale = (id: number) => api.get(`/sales/${id}`);
 export const addSale = (data: SaleRequestCreate) => api.post("/sales", data);
 export const addSalePayment = (id: number, data: PaymentCreate) => api.post(`/sales/${id}/payments`, data);

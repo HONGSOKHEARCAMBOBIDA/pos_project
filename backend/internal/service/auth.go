@@ -52,6 +52,10 @@ func (s *authService) Login(ctx context.Context, input request.Login, c *gin.Con
 	if err != nil {
 		utils.ResponseError(c, http.StatusNotFound, "setting app name not found")
 	}
+	theme_navy, err := utils.GetSettingValue(c, s.db, "theme_navy", user.BranchID)
+	if err != nil {
+		utils.ResponseError(c, http.StatusNotFound, "setting app name not found")
+	}
 	if err := bcrypt.CompareHashAndPassword(
 		[]byte(user.PasswordHash),
 		[]byte(input.PasswordHash),
@@ -79,6 +83,7 @@ func (s *authService) Login(ctx context.Context, input request.Login, c *gin.Con
 		CurrencySymbol: *setting.Value,
 		AppName:        app_name,
 		Phone:          phone,
+		Themnavy:       theme_navy,
 	}
 	return res, nil
 }

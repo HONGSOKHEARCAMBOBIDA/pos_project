@@ -12,6 +12,7 @@ export interface AuthResponse {
   currency_symbol: string
   app_name: string
   phone: string
+  theme_navy: string
 }
 
 export interface RefreshTokenResponse {

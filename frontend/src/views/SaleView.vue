@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from "vue";
+import { ref, reactive, onMounted, computed } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";
 import AppTable from "../components/AppTable.vue";
 import AppButton from "../components/AppButton.vue";
 import AppInput from "../components/AppInput.vue";
-import { getSales, getSale, addSalePayment, voidSale,getBranch } from "@/api/services";
+import { getSales, getSale, addSalePayment, voidSale,getBranch, getExchangeRate } from "@/api/services";
 import { showError } from "@/composables/useErrorHandler";
-import type { SaleList, SaleDetail, PayMethod, SaleStatus } from "@/types/sale";
+import type { SaleList, SaleDetail, PayMethod, SaleStatus, PaymentCreate, Currency } from "@/types/sale";
 import { SelectOption } from "@/types/api.js";
 import { Branch } from "@/types/branch.js";
 import AppSelect from "@/components/AppSelect.vue";
@@ -121,20 +121,54 @@ const openDetail = async (row: SaleList) => {
 const payVisible = ref(false);
 const paying = ref(false);
 const payTarget = ref<SaleList | null>(null);
-const payForm = reactive({ method: "cash" as PayMethod, amount: 0 });
+const payForm  = reactive<PaymentCreate>({ 
+  method: "cash" as PayMethod, 
+  amount: 0,
+  currency: `${auth.currencySymbol}` as Currency
+});
+const saleCurrency = computed(() => auth.currencySymbol as Currency);
+const rate = ref(0);
+const loadRate = async () => {
+  try {
+    const res = await getExchangeRate();
+    rate.value = Number(res.data.data.usd_to_khr); // match your API field
+  } catch (e) {
+    showError(e);
+  }
+};
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const toSale = (amount: number, cur: Currency) => {
+  if (cur === saleCurrency.value) return amount;
+  if (!rate.value) return 0;
+  return round2(cur === "KHR" ? amount / rate.value : amount * rate.value);
+};
+const fromSale = (amount: number, cur: Currency) => {
+  if (cur === saleCurrency.value) return round2(amount);
+  if (!rate.value) return 0;
+  return cur === "KHR"
+    ? Math.ceil(round2(amount * rate.value)) // riel has no cents
+    : Math.ceil((amount / rate.value) * 100 - 1e-9) / 100;
+};
+
+const onCurrencyChange = (p: PaymentCreate) => {
+  if (!rate.value) return;
+  const old: Currency = p.currency === "USD" ? "KHR" : "USD";
+  p.amount = fromSale(toSale(p.amount || 0, old), p.currency);
+};
 
 const openPay = (row: SaleList) => {
   payTarget.value = row;
   payForm.method = "cash";
   payForm.amount = Number((row.total - row.paid_amount).toFixed(2));
   payVisible.value = true;
+  payForm.currency = row.currency as Currency;
 };
 
 const submitPay = async () => {
   if (!payTarget.value || payForm.amount <= 0) return;
   paying.value = true;
   try {
-    await addSalePayment(payTarget.value.id, { method: payForm.method, amount: payForm.amount });
+    await addSalePayment(payTarget.value.id, { method: payForm.method, amount: payForm.amount,currency: payForm.currency });
     ElMessage.success("បានបង់ប្រាក់ដោយជោគជ័យ");
     payVisible.value = false;
     await fetchSales();
@@ -166,6 +200,7 @@ const onVoid = async (row: SaleList) => {
 };
 
 onMounted(()=>{
+  loadRate();
   fetchSales();
   fetchBranch();
 });
@@ -225,8 +260,8 @@ onMounted(()=>{
         </template>
 
         <template #actions="{ row }">
-          <app-button style="background-color: forestgreen;color: azure;" icon="View" @click="openDetail(row as SaleList)">មើល</app-button>
-          <app-button v-if="row.status === 'pending'" icon="Plus" @click="onAddItems(row as SaleList)">
+          <app-button type="primary" icon="View" @click="openDetail(row as SaleList)">មើល</app-button>
+          <app-button style="background-color: forestgreen;color: azure;" v-if="row.status === 'pending'" icon="Plus" @click="onAddItems(row as SaleList)">
             បន្ថែមទំនិញ
           </app-button>
           <app-button v-if="row.status === 'pending'" type="primary" icon="Money" @click="openPay(row as SaleList)">
@@ -304,7 +339,16 @@ onMounted(()=>{
             <el-radio-button value="card">កាត</el-radio-button>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="ចំនួន">
+              <el-form-item >
+                <el-select
+                v-model="payForm.currency"
+                @change="onCurrencyChange(payForm)"
+              >
+                <el-option value="KHR" label="រៀល" />
+                <el-option value="USD" label="ដុល្លា" />
+              </el-select>
+              </el-form-item>
+        <el-form-item >
           <el-input-number v-model="payForm.amount" :min="0.01" :precision="2" style="width: 100%" />
         </el-form-item>
       </el-form>

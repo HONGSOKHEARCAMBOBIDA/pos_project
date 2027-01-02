@@ -91,3 +91,43 @@ export interface SaleFilter extends PaginationFilter {
 export interface ItemAdd {
   items: SaleItem
 }
+
+export interface TopSellingProduct {
+  product_id: number
+  product_name: string
+  total_qty: number
+  branch_id: number
+  branch_name: string
+  product_unit_name: string
+}
+
+export interface TopRevenueProduct {
+  product_id: number
+  product_name: string
+  revenue_usd: number
+  branch_id: number
+  branch_name: string
+}
+
+export interface TopProfitProduct {
+  product_id: number
+  product_name: string
+  profit_usd: number
+  branch_id: number
+  branch_name: string
+}
+
+export interface TopSellingCategory {
+  category_id: number
+  category_name: string
+  total_qty: number
+  branch_id: number
+  branch_name: string
+  product_unit_name: string
+}
+
+export interface TopSaleFilter {
+  date_from?: string
+  date_to?: string
+  branch_id?: number | null
+}
