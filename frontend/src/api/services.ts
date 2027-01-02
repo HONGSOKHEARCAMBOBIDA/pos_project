@@ -55,6 +55,7 @@ export const getSaleDaily = (params: SaleFilter) => api.get('sale.daily', { para
 export const getSaleMonthly = (params: SaleFilter) => api.get('sale.monthly', { params })
 export const getSaleYearly = (params: SaleFilter) => api.get('sale.yearly', { params })
 export const getTopsaleproduct = (params: TopSaleFilter) => api.get<ApiResponse<TopSellingProduct[]>>('top.sale.product', { params })
+export const getSlowsaleproduct = (params: TopSaleFilter) => api.get<ApiResponse<TopSellingProduct[]>>('slow.sale.product', { params })
 export const getTopRevenue = (params: TopSaleFilter) => api.get<ApiResponse<TopRevenueProduct[]>>('top.revenue', { params })
 export const getTopProfit = (params: TopSaleFilter) => api.get<ApiResponse<TopProfitProduct[]>>('top.profit', { params })
 export const getTopSaleCategory = (params: TopSaleFilter) => api.get<ApiResponse<TopSellingCategory[]>>('top.sale.category', { params })

@@ -31,6 +31,7 @@ async function handleLogout() {
       <RouterLink to="/report/top-revenue" class="side__item">ផលិតផលរកចំណូលច្រើន</RouterLink>
       <RouterLink to="/report/top-profit" class="side__item">ផលិតផលចំណេញច្រើន</RouterLink>
       <RouterLink to="/report/top-category" class="side__item">ក្រុមផលិតផលលក់បានច្រើន</RouterLink>
+      <RouterLink to="/report/slow-selling" class="side__item">ផលិតផលលក់បានតិច</RouterLink>
       <RouterLink to="/salespending" class="side__item">របាយការណ៍លក់ជំពាក់</RouterLink>
       <RouterLink to="/payment" class="side__item">របាយការណ៍ទូទាត់</RouterLink>
       <!-- Add new menu items here. -->

@@ -18,6 +18,7 @@ const props = defineProps<{
   title: string;
   load: (params: TopSaleFilter) => Promise<TopRow[]>;
   money?: boolean;
+  desc?: boolean
 }>();
 
 
@@ -81,10 +82,12 @@ onMounted(() => {
         <div v-for="(r, i) in rows" :key="`${r.name}-${r.branch}-${i}`" class="row">
           <div class="head">
             <span>{{ i + 1 }}. {{ r.name }} <small>{{ r.branch }}</small></span>
-            <strong :class="{ loss: r.value < 0 }">{{r.value}} {{ props.money === true ? `${currencyLabel(auth.currencySymbol)}` : r.product_unit_name  }}</strong>
+            <strong :class="{ loss: r.value < 0 }">{{ r.value }}
+              {{ props.money === true ? `${currencyLabel(auth.currencySymbol)}` : r.product_unit_name }}</strong>
           </div>
-          <el-progress striped-flow :percentage="percent(r.value)" :show-text="false" :stroke-width="15"
-            :status="i === 0 && r.value > 0 ? 'success' : 'warning'" />
+          <el-progress striped-flow :percentage="percent(r.value)" :show-text="false" :stroke-width="15" :status="i === 0 && r.value > 0
+            ? (desc ? 'exception' : 'success')
+            : 'warning'" />
         </div>
       </div>
     </div>
@@ -92,9 +95,28 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.list { min-height: 200px; max-width: 800px; }
-.row { margin-bottom: 16px; }
-.head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
-.head small { margin-left: 6px; color: var(--el-text-color-secondary); }
-.loss { color: var(--el-color-danger); }
+.list {
+  min-height: 200px;
+  max-width: 800px;
+}
+
+.row {
+  margin-bottom: 16px;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.head small {
+  margin-left: 6px;
+  color: var(--el-text-color-secondary);
+}
+
+.loss {
+  color: var(--el-color-danger);
+}
 </style>

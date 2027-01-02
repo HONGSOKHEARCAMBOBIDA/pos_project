@@ -106,6 +106,11 @@ const router = createRouter({
           component: () => import("@/views/TopSellingProduct.vue"),
         },
         {
+          path: "/report/slow-selling",
+          name: "report/slow-selling",
+          component: () => import("@/views/SlowSellingProduct.vue"),
+        },
+        {
           path: "/report/top-revenue",
           name: "report/top-revenue",
           component: () => import("@/views/TopRevenueProduct.vue"),

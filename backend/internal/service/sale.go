@@ -53,6 +53,7 @@ type SaleService interface {
 	GetTopRevenueProducts(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopRevenueProduct, error)
 	GetTopProfitProducts(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopProfitProduct, error)
 	GetTopSellingCategories(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopSellingCategory, error)
+	GetSlowSellingProducts(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopSellingProduct, error)
 }
 
 type saleservice struct {
@@ -1198,6 +1199,45 @@ func (s *saleservice) GetTopSellingCategories(ctx context.Context, ft map[string
 			SUM(si.base_qty) AS total_qty`).
 		Group("c.id, c.name,b.name,u.name").
 		Order("total_qty DESC").
+		Limit(100).
+		Scan(&data).Error
+
+	return data, err
+}
+
+func (s *saleservice) GetSlowSellingProducts(ctx context.Context, ft map[string]string, roleLevel int, branchID int) ([]response.TopSellingProduct, error) {
+	ctx, cancel := context.WithTimeout(ctx, utils.DefaultQueryTimeout)
+	defer cancel()
+	q := s.db.WithContext(ctx).
+		Table("sale_items si").
+		Joins("JOIN sales s ON s.id = si.sale_id").
+		Joins("LEFT JOIN branches b ON b.id = s.branch_id").
+		Joins("JOIN products p ON p.id = si.product_id").
+		Joins("LEFT JOIN units u ON u.id = p.base_unit_id").
+		Where("s.status = ?", models.StatusSaleCOMPLETED)
+
+	switch roleLevel {
+	case models.LevelAdmin:
+		if v := ft["branch_id"]; v != "" {
+			q = q.Where("s.branch_id = ?", v)
+		}
+	case models.LevelManager, models.LevelCashier:
+		q = q.Where("s.branch_id = ?", branchID)
+	default:
+		return nil, errors.New("forbidden")
+	}
+
+	if v := ft["date_from"]; v != "" {
+		q = q.Where("s.sale_date >= ?", v)
+	}
+	if v := ft["date_to"]; v != "" {
+		q = q.Where("s.sale_date < DATE_ADD(?, INTERVAL 1 DAY)", v)
+	}
+
+	var data []response.TopSellingProduct
+	err := q.Select("p.id AS product_id, p.name AS product_name, SUM(si.base_qty) AS total_qty,b.name AS branch_name,u.name AS product_unit_name").
+		Group("p.id, p.name,b.name,u.name").
+		Order("total_qty ASC").
 		Limit(100).
 		Scan(&data).Error
 

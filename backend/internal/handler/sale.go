@@ -316,6 +316,34 @@ func (h *SaleHandler) GetTopSellingProducts(c *gin.Context) {
 	utils.RespondDate(c, http.StatusOK, data)
 }
 
+func (h *SaleHandler) GetSlowSellingProducts(c *gin.Context) {
+	roleLevel, ok := utils.GetRoleLevel(c)
+	if !ok {
+		return
+	}
+	branchID, ok := utils.GetBranchID(c)
+	if !ok {
+		return
+	}
+	filter := map[string]string{
+		"date_from": c.Query("date_from"),
+		"date_to":   c.Query("date_to"),
+		"branch_id": c.Query("branch_id"),
+	}
+
+	data, err := h.svc.GetSlowSellingProducts(
+		c.Request.Context(),
+		filter, roleLevel, branchID,
+	)
+
+	if err != nil {
+		utils.ResponseError(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	utils.RespondDate(c, http.StatusOK, data)
+}
+
 func (h *SaleHandler) GetTopRevenueProducts(c *gin.Context) {
 	roleLevel, ok := utils.GetRoleLevel(c)
 	if !ok {

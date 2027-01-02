@@ -85,6 +85,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		protected.GET("sale.monthly", saleHandler.GetSaleMonthlyReport)
 		protected.GET("sale.yearly", saleHandler.GetSaleYearReport)
 		protected.GET("top.sale.product", saleHandler.GetTopSellingProducts)
+		protected.GET("slow.sale.product", saleHandler.GetSlowSellingProducts)
 		protected.GET("top.revenue", saleHandler.GetTopRevenueProducts)
 		protected.GET("top.profit", saleHandler.GetTopProfitProducts)
 		protected.GET("top.sale.category", saleHandler.GetTopSellingCategories)
